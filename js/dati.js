@@ -5,7 +5,7 @@
      che parte subito, oppure appena torna la connessione. */
 "use strict";
 
-const VERSIONE_APP = "10"; // uguale al numero di VERSIONE in sw.js
+const VERSIONE_APP = "11"; // uguale al numero di VERSIONE in sw.js
 const K_CFG = "spese-collegamento", K_DATI = "spese-dati", K_CODA = "spese-coda";
 
 let SNAP = null;      // ultima copia nota del foglio (più le modifiche già in coda), per trovare le differenze
@@ -134,7 +134,22 @@ function caricaCache() {
 function applicaDalFoglio(j) {
   S = daFoglio(j); sortMovs(); invalidate();
   SNAP = istantanea(); salvaLocale();
-  if (aggiornaStruttura()) persist(); // le modifiche partono verso il foglio come tutte le altre
+  if (aggiornaStruttura() | aggiornaInvestimenti()) persist(); // le modifiche partono verso il foglio come tutte le altre
+}
+
+/* Movimenti automatici di investimento (da investimenti_auto_dal): li crea quando arriva lo stipendio e li tiene aggiornati.
+   Se Denis ne modifica uno a mano (origine diventa "app") o lo elimina, l'app non lo tocca più. */
+function aggiornaInvestimenti() {
+  invalidate();
+  const att = investimentiAttesi(); if (!att.length) return false;
+  const gestiti = new Set(contiCon("investimenti_gestiti")); let cambiato = false;
+  for (const x of att) {
+    const m = S.movs.find(v => v.id === x.id);
+    if (!m) { if (gestiti.has(x.id)) continue; S.movs.push({ id: x.id, d: x.d, t: x.t, c: x.c, a: x.a, o: "investimento" }); gestiti.add(x.id); cambiato = true; }
+    else if (m.o === "investimento" && (Math.abs(m.a - x.a) > 0.004 || m.d !== x.d || m.t !== x.t)) { m.a = x.a; m.d = x.d; m.t = x.t; cambiato = true; }
+  }
+  if (cambiato) { S.imp.investimenti_gestiti = [...gestiti].join(","); sortMovs(); invalidate(); }
+  return cambiato;
 }
 
 /* Aggiornamenti una tantum dei dati quando cambia l'app (restituisce true se ha cambiato qualcosa) */
@@ -152,6 +167,10 @@ function aggiornaStruttura() {
     const r = S.acc.find(a => /rispar/i.test(a.n) && !a.tasse && !a.spesa) || S.acc.find(a => !a.tasse && !a.spesa);
     if (r) { S.imp.conto_entrate_non_tassate = r.id; cambiato = true; }
   }
+  // Novembre 2026: conti di investimento e di risparmio (riconosciuti dal nome), investimenti automatici da dicembre 2026
+  if (S.imp.conti_investimento == null) { S.imp.conti_investimento = S.acc.filter(a => /invest/i.test(a.n) && !a.spesa && !a.tasse).map(a => a.id).join(","); cambiato = true; }
+  if (S.imp.conti_risparmio == null) { S.imp.conti_risparmio = S.acc.filter(a => /rispar/i.test(a.n) && !a.spesa && !a.tasse).map(a => a.id).join(","); cambiato = true; }
+  if (S.imp.investimenti_auto_dal == null) { S.imp.investimenti_auto_dal = "2026-12"; cambiato = true; }
   if (cambiato) invalidate();
   return cambiato;
 }
@@ -160,6 +179,7 @@ function aggiornaStruttura() {
 /* Chiamata dalle schermate dopo ogni modifica a S */
 function persist() {
   invalidate();
+  if (S && SNAP) aggiornaInvestimenti(); // se sono cambiate entrate o percentuali, aggiorna i movimenti automatici di investimento
   if (!S || !SNAP) return;
   GEN++;
   // Obiettivi modificati nelle schermate: si salvano come obiettivi dell'anno che si sta guardando

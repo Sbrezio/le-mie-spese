@@ -146,6 +146,41 @@ function ripNonTassate(tpPct) {
   const t = taxAcc(), d = contoNonTassate(); if (t && d) r[d.id] = tpPct != null ? tpPct : (+t.p || 0); return r;
 }
 /* a = conto (con le percentuali del mese); tpPct = percentuale del conto imposte in quel mese */
+/* ===== Investimenti e risparmi dallo smistamento =====
+   In Impostazioni: conti_investimento e conti_risparmio (elenchi di id dei conti), investimenti_auto_dal (aaaa-mm),
+   inv_desc_<id conto> (descrizione dei movimenti automatici). */
+function contiCon(chiave) { return (S.imp[chiave] || "").split(",").map(x => x.trim()).filter(Boolean); }
+function isInvestimento(id) { return contiCon("conti_investimento").includes(id); }
+function isRisparmio(id) { return contiCon("conti_risparmio").includes(id); }
+/* Quanto va su un conto in un mese, come in "Dove bonificare i soldi": stipendio del mese + extra del mese prima */
+function quotaConto(y, mo, id) {
+  const L = contiDelMese(y, mo); const a = L.find(x => x.id === id); if (!a) return 0;
+  const tpPct = (L.find(x => x.tasse) || { p: 30 }).p;
+  const A = monthAgg(y, mo); const prev = mo > 1 ? monthAgg(y, mo - 1) : monthAgg(y - 1, 12);
+  const st = A.stip > 0 ? A.stip * a.p / 100 + (+a.fix || 0) : 0;
+  const t = prev.entExtraTax * a.p / 100, nt = (prev.entExtra - prev.entExtraTax) * pctNonTassate(a, tpPct) / 100;
+  return r2(st + t + nt);
+}
+function descInvestimento(id) {
+  const a = S.acc.find(x => x.id === id);
+  return S.imp["inv_desc_" + id] || ((a ? a.n.replace(/\s*\(.*?\)\s*/g, " ").trim() : "Investimento") + " mercato finanziario");
+}
+/* Movimenti di investimento che dovrebbero esserci: uno per conto di investimento, nei mesi con lo stipendio, dal mese di partenza a oggi */
+function investimentiAttesi() {
+  const dal = S.imp.investimenti_auto_dal; const conti = contiCon("conti_investimento"); if (!dal || !conti.length) return [];
+  const now = new Date(); const fino = ymOf(now.getFullYear(), now.getMonth() + 1); const out = [];
+  let [y, mo] = dal.split("-").map(Number); let g = 0;
+  while (g++ < 600) {
+    const ym = ymOf(y, mo); if (ym > fino) break;
+    const stip = S.movs.filter(m => m.c === "stip" && m.d.startsWith(ym)).sort((a, b) => a.d < b.d ? -1 : 1)[0];
+    if (stip) for (const id of conti) {
+      const a = quotaConto(y, mo, id);
+      if (a > 0.004) out.push({ id: "inv-" + id + "-" + ym, d: stip.d, t: descInvestimento(id), c: "merc", a });
+    }
+    mo++; if (mo > 12) { mo = 1; y++; }
+  }
+  return out;
+}
 function pctNonTassate(a, tpPct) { if (a.tasse) return 0; return (+a.p || 0) + (ripNonTassate(tpPct)[a.id] || 0); }
 function emptyAgg() { return { cat: {}, catS: {}, nec: 0, ext: 0, nc: 0, inv: 0, tax: 0, cre: 0, ent: 0, stip: 0, entExtra: 0, entTax: 0, entExtraTax: 0, taxAcc: 0, straord: 0, spese: 0, n: 0, ncCount: 0, movs: [] }; }
 function monthAgg(y, mo) {

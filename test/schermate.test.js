@@ -57,6 +57,8 @@ for (const l of ["SI", "NO"]) for (const tS of [true, false]) for (const tI of [
 prova("finestra modifica movimento", `go("ins"); openEdit(S.movs[10].id)`, "modal");
 prova("finestra dettaglio categoria", `openCatDetail("risto", 2026, 3)`, "modal");
 prova("finestra percentuali del mese", `openSmistMese(2026, 3)`, "modal");
+prova("anno con investimenti e risparmi", `S.imp.conti_risparmio = "c"; S.imp.conti_investimento = "c"; S.imp.investimenti_auto_dal = "2026-01"; aggiornaInvestimenti(); UI.y = 2026; go("anno"); if (!document.getElementById("view").innerHTML.includes("Investimenti e risparmi")) throw new Error("tabella mancante")`);
+prova("smistamento con conti di investimento", `go("altro", "smist"); if (!document.getElementById("view").innerHTML.includes("Investimenti automatici")) throw new Error("riquadro mancante")`);
 prova("note con elementi", `S.imp.note_app = JSON.stringify([{ id: "a", tipo: "mod", testo: "prova <b>", data: "2026-11-20", fatta: false }, { id: "b", tipo: "app", testo: "x", data: "2026-11-21", fatta: true, fattaIl: "2026-11-22" }]); go("altro", "note")`);
 prova("finestra modifica nota", `openNota("a")`, "modal");
 prova("primo avvio (collega)", `localStorage.removeItem("spese-collegamento"); render()`);

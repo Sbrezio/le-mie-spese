@@ -157,6 +157,7 @@ function saveForm() {
   const m = F.id ? S.movs.find(x => x.id === F.id) : { id: uid() };
   m.a = r2(a); m.t = canonDesc(F.t.trim(), F.c) || F.t.trim(); m.c = F.c; m.d = F.d;
   delete m.dv; // salvato dall'app = verificato
+  if (m.o === "investimento") m.o = "app"; // investimento automatico corretto a mano: l'app non lo cambia più
   if (F.n.trim()) m.n = F.n.trim(); else delete m.n;
   if (F.tipo === "spe" && F.s) m.s = 1; else delete m.s;
   const l = parseNum(F.l); if (F.c === "carb" && l > 0) m.l = r2(l); else delete m.l;
@@ -504,6 +505,7 @@ function viewAnno() {
   </tbody></table></div></section>
   ${lordo ? `<section class="card"><div class="row between"><h2>Imposte e contributi</h2><button class="ghost" data-act="sub2" data-v="tax">Dettaglio</button></div>
     <div class="kv"><span>Già accantonato a inizio anno</span><b>${eur0(taxIni(y))}</b><span>Accantonato nell'anno</span><b>${eur0(fondo.acc)}</b><span>Versato nell'anno</span><b>${eur0(fondo.vers)}</b><span>Fondo imposte oggi</span><b>${eur0(fondo.saldo)}</b></div></section>` : ""}
+  ${invRisparmiHTML(y)}
   <section class="card"><h2>Tabella generale</h2>${genTable(Y.months.concat([Y, Y]), { y, div: Array(12).fill(0).concat([0, Y.nMesi]) })}</section>`;
 }
 
@@ -613,10 +615,15 @@ function subSmist() {
   return `<section class="card"><h2>Smistamento ${UI.y}: percentuali standard</h2>
     <div class="small muted">Percentuale di ogni entrata da bonificare su ciascun conto, ogni mese. La correzione fissa vale solo sullo stipendio. Il conto spese decide quanto puoi spendere, il conto imposte quanto accantoni.</div>
     <div class="banner ${passato ? "warn" : ""} small">${passato ? `Il ${UI.y} è passato: le percentuali standard non si cambiano più. Per correggere un mese usa la schermata Mese, riquadro "Dove bonificare i soldi".` : `Se cambi le percentuali valgono da <b>${nomeYm(eff)}</b>: i mesi precedenti restano come erano. Per cambiare un solo mese usa la schermata Mese, riquadro "Dove bonificare i soldi".`}</div>
-    <div class="tblwrap"><table><thead><tr><th>Conto</th><th class="n">%</th><th class="n">Correzione €</th><th>Spese</th><th>Imposte</th><th></th></tr></thead><tbody>
-    ${S.acc.map(a => `<tr><td><input value="${esc(a.n)}" data-acc="${a.id}" data-k="n" aria-label="Nome conto" style="min-width:150px"></td><td class="n"><input style="width:70px;text-align:right" inputmode="decimal" value="${pv(a).p}" data-acc="${a.id}" data-k="p" aria-label="Percentuale" ${dis}></td><td class="n"><input style="width:84px;text-align:right" inputmode="decimal" value="${pv(a).fix || 0}" data-acc="${a.id}" data-k="fix" aria-label="Correzione fissa" ${dis}></td><td><input type="radio" name="spacc" data-acc="${a.id}" data-k="spesa" ${a.spesa ? "checked" : ""} aria-label="Conto per le spese"></td><td><input type="radio" name="taxacc" data-acc="${a.id}" data-k="tasse" ${a.tasse ? "checked" : ""} aria-label="Conto per le imposte"></td><td><button class="ghost danger" data-act="accdel" data-id="${a.id}" aria-label="Elimina conto">Elimina</button></td></tr>`).join("")}
+    <div class="tblwrap"><table><thead><tr><th>Conto</th><th class="n">%</th><th class="n">Correzione €</th><th>Spese</th><th>Imposte</th><th>Invest.</th><th>Risparmi</th><th></th></tr></thead><tbody>
+    ${S.acc.map(a => `<tr><td><input value="${esc(a.n)}" data-acc="${a.id}" data-k="n" aria-label="Nome conto" style="min-width:150px"></td><td class="n"><input style="width:70px;text-align:right" inputmode="decimal" value="${pv(a).p}" data-acc="${a.id}" data-k="p" aria-label="Percentuale" ${dis}></td><td class="n"><input style="width:84px;text-align:right" inputmode="decimal" value="${pv(a).fix || 0}" data-acc="${a.id}" data-k="fix" aria-label="Correzione fissa" ${dis}></td><td><input type="radio" name="spacc" data-acc="${a.id}" data-k="spesa" ${a.spesa ? "checked" : ""} aria-label="Conto per le spese"></td><td><input type="radio" name="taxacc" data-acc="${a.id}" data-k="tasse" ${a.tasse ? "checked" : ""} aria-label="Conto per le imposte"></td><td><input type="checkbox" data-flag="conti_investimento" data-id="${a.id}" ${isInvestimento(a.id) ? "checked" : ""} aria-label="Conto di investimento"></td><td><input type="checkbox" data-flag="conti_risparmio" data-id="${a.id}" ${isRisparmio(a.id) ? "checked" : ""} aria-label="Conto di risparmio"></td><td><button class="ghost danger" data-act="accdel" data-id="${a.id}" aria-label="Elimina conto">Elimina</button></td></tr>`).join("")}
     </tbody></table></div>
     <div class="row between"><b class="${sum === 100 ? "pos" : "neg"}">Totale ${String(sum).replace(".", ",")}%</b><button data-act="accadd">+ Aggiungi conto</button></div>
+    ${contiCon("conti_investimento").length ? `<div class="stack" style="gap:6px"><b class="small">Investimenti automatici</b>
+      <div class="small muted">Ogni mese, quando arriva lo stipendio, l'app inserisce da sola un movimento in "Mercati finanziari" per ogni conto di investimento, con l'importo dello smistamento e la data dello stipendio. Se lo correggi a mano o lo elimini, l'app non lo tocca più.</div>
+      <label for="invDal">Dal mese<input id="invDal" type="month" value="${esc(S.imp.investimenti_auto_dal || "")}" data-k="invDal"></label>
+      ${contiCon("conti_investimento").filter(id => S.acc.some(a => a.id === id)).map(id => `<label>Descrizione dei movimenti di ${esc(S.acc.find(a => a.id === id).n)}<input value="${esc(descInvestimento(id))}" data-invdesc="${id}"></label>`).join("")}
+    </div>` : ""}
     <label for="ripIni">Bilancio di partenza di gennaio ${UI.y} (ogni anno riparte da qui; di solito 0)<input id="ripIni" inputmode="decimal" value="${ripAnno(UI.y)}" data-k="ripIni"></label>
     <label for="nomeAv">Dove sposti a fine mese quello che avanza sul conto spese<input id="nomeAv" value="${esc(nomeAvanzi())}" data-k="nomeAv" placeholder="es. Prepagata"></label>
     <label for="prepIni">Saldo di ${esc(nomeAvanzi())} a inizio ${UI.y} (non cambia il budget: serve a calcolare il saldo previsto)<input id="prepIni" inputmode="decimal" value="${prepIni(UI.y)}" data-k="prepIni"></label>
@@ -671,6 +678,31 @@ function openNota(id) {
     sh.querySelector("#ntApp").addEventListener("click", () => { tipo = "app"; segna(); });
     sh.querySelector("#ntSave").addEventListener("click", () => { const tx = sh.querySelector("#ntTesto").value.trim(); if (!tx) return; n.testo = tx; n.tipo = tipo; closeModal(); salvaNote(L); toast("Nota salvata"); });
   });
+}
+
+/* ===== Anno: investimenti e risparmi (separati dalle spese) ===== */
+function invRisparmiHTML(y) {
+  const now = new Date(); const ultimo = y < now.getFullYear() ? 12 : y > now.getFullYear() ? 0 : now.getMonth() + 1;
+  const mesi = Array.from({ length: 12 }, (_, i) => i + 1);
+  const Y = yearAgg(y); const inv = catsOf("inv").filter(c => Y.cat[c.id]);
+  const risp = contiCon("conti_risparmio").map(id => S.acc.find(a => a.id === id)).filter(Boolean);
+  const valInv = mesi.map(mo => monthAgg(y, mo).inv);
+  const valRisp = risp.map(a => mesi.map(mo => mo <= ultimo ? quotaConto(y, mo, a.id) : 0));
+  const totRisp = mesi.map((_, i) => valRisp.reduce((s, r) => s + r[i], 0));
+  const tot = mesi.map((_, i) => valInv[i] + totRisp[i]);
+  let cum = 0; const prog = tot.map((x, i) => i < ultimo ? (cum += x) : null);
+  const cel = (v, b) => `<td class="n">${b ? "<b>" : ""}${v == null ? "" : Math.abs(v) > 0.004 ? eur0(v) : ""}${b ? "</b>" : ""}</td>`;
+  const riga = (nome, vals, cls, b, totale) => `<tr class="${cls || ""}"><td class="sticky">${nome}</td>${vals.map(v => cel(v, b)).join("")}${cel(totale === undefined ? vals.reduce((s, v) => s + (v || 0), 0) : totale, true)}</tr>`;
+  if (!inv.length && !risp.length) return "";
+  return `<section class="card"><h2>Investimenti e risparmi ${legBtn(`Soldi messi da parte, separati dalle spese: gli investimenti (movimenti delle categorie di investimento) e i risparmi (quanto lo smistamento manda ai conti segnati come "Risparmi" in Altro, Smistamento). Non entrano nelle spese, ma fanno crescere la tua liquidità e il patrimonio.`)}</h2>
+    <div class="tblwrap"><table><thead><tr><th class="sticky">Voce</th>${MESI3.map(m => `<th class="n">${m}</th>`).join("")}<th class="n">Totale</th></tr></thead><tbody>
+    ${inv.map(c => riga(esc(catLab(c.id)), mesi.map(mo => monthAgg(y, mo).cat[c.id] || 0), "sub")).join("")}
+    ${riga("Totale investimenti", valInv, "ginv", true)}
+    ${risp.map((a, i) => riga(esc(a.n), valRisp[i], "sub")).join("")}
+    ${risp.length ? riga("Totale risparmi", totRisp, "gent", true) : ""}
+    ${riga("Totale messo da parte", tot, "gres", true)}
+    ${riga("Progressivo da inizio anno", prog, "sub", false, prog.filter(v => v != null).pop() || 0)}
+    </tbody></table></div></section>`;
 }
 
 /* ===== Avanzo del conto spese a fine mese ===== */
@@ -1046,6 +1078,9 @@ document.getElementById("view").addEventListener("change", e => {
   }
   if (el.dataset.tax) { const set = new Set(tassate()); if (el.checked) set.add(el.dataset.tax); else set.delete(el.dataset.tax); S.imp.categorie_tassate = [...set].join(","); persist(); render(); toast("Imposte ricalcolate"); return; }
   if (el.dataset.k === "prepIni") { const v = parseNum(el.value); S.imp["prepagata_inizio_" + UI.y] = String(isNaN(v) ? 0 : r2(v)); persist(); render(); return; }
+  if (el.dataset.flag) { const set = new Set(contiCon(el.dataset.flag)); if (el.checked) set.add(el.dataset.id); else set.delete(el.dataset.id); S.imp[el.dataset.flag] = [...set].join(","); persist(); render(); return; }
+  if (el.dataset.invdesc) { S.imp["inv_desc_" + el.dataset.invdesc] = el.value.trim(); persist(); render(); toast("Descrizione salvata: vale per i prossimi movimenti automatici"); return; }
+  if (el.dataset.k === "invDal") { S.imp.investimenti_auto_dal = el.value; persist(); render(); return; }
   if (el.dataset.k === "nomeAv") { S.imp.nome_conto_avanzi = el.value.trim(); persist(); render(); return; }
   if (el.dataset.k === "lordo") { S.imp.mostra_lordo = el.value === "1" ? "SI" : "NO"; persist(); render(); return; }
   if (el.dataset.k === "annoPred") { S.imp.anno_predefinito = String(el.value); UI.y = +el.value; persist(); render(); toast("Anno da analizzare: " + el.value); return; }

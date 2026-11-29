@@ -228,8 +228,35 @@ A(`S = JSON.parse(JSON.stringify(__stato)); invalidate(); S.imp.obiettivi_2027 =
 ok(A("objFor(2027).risto") === 999 && A("objFor(2026).risto") === stato.obj.risto, "obiettivi: il 2027 ha i suoi, il 2026 resta com'era");
 ok(A("objFor(2028).risto") === stato.obj.risto, "obiettivi: un anno senza obiettivi propri usa quelli di partenza");
 
+/* ---------- Investimenti automatici ---------- */
+console.log("7. Investimenti e risparmi dallo smistamento");
+A(`S = JSON.parse(JSON.stringify(__stato)); S.imp.categorie_tassate = "stip,extratax"; sortMovs(); invalidate();`);
+const ids = JSON.parse(A("JSON.stringify(S.acc.map(a => a.id))"));
+for (const mo of [3, 7, 10]) {
+  const somma = A(`S.acc.reduce((s, a) => s + quotaConto(2026, ${mo}, a.id), 0)`);
+  const atteso = A(`(() => { const A = monthAgg(2026, ${mo}), P = monthAgg(2026, ${mo} - 1); return (A.stip > 0 ? A.stip + S.acc.reduce((s, a) => s + (+a.fix || 0), 0) : 0) + P.entExtra; })()`);
+  ok(vicino(somma, atteso), `mese ${mo}: la somma delle quote dei conti è uguale a stipendio + extra del mese prima (${somma.toFixed(2)} / ${atteso.toFixed(2)})`);
+}
+const inv = ids.filter(id => /scal|trade/.test(id));
+A(`S.imp.conti_investimento = "${inv.join(",")}"; S.imp.investimenti_auto_dal = "2026-09"; invalidate();`);
+const att = JSON.parse(A("JSON.stringify(investimentiAttesi())"));
+ok(att.length > 0 && att.every(x => x.c === "merc" && x.a > 0 && x.d >= "2026-09"), "investimenti attesi: da settembre, in Mercati finanziari (" + att.length + ")");
+ok(att.every(x => vicino(x.a, A(`quotaConto(${+x.d.slice(0, 4)}, ${+x.d.slice(5, 7)}, "${x.id.split("-")[1]}")`))), "importo = quota dello smistamento di quel conto");
+ok(att.every(x => A(`S.movs.some(m => m.c === "stip" && m.d === "${x.d}")`)), "data = giorno dello stipendio");
+ok(A("aggiornaInvestimenti()") === true && A("aggiornaInvestimenti()") === false, "creati una volta sola (la seconda volta non cambia nulla)");
+const primo = att[0].id;
+ok(A(`S.movs.filter(m => m.id === "${primo}").length`) === 1, "nessun doppione");
+A(`{ const s = S.movs.find(m => m.c === "stip" && m.d.startsWith("${att[0].d.slice(0, 7)}")); s.a += 1000; invalidate(); }`);
+ok(A("aggiornaInvestimenti()") === true && A(`S.movs.find(m => m.id === "${primo}").a`) > att[0].a, "se cambia lo stipendio, l'investimento automatico si aggiorna");
+A(`{ const m = S.movs.find(m => m.id === "${primo}"); m.a = 1; m.o = "app"; invalidate(); }`);
+A("aggiornaInvestimenti()"); ok(A(`S.movs.find(m => m.id === "${primo}").a`) === 1, "corretto a mano: l'app non lo tocca più");
+A(`S.movs = S.movs.filter(m => m.id !== "${primo}"); invalidate();`);
+A("aggiornaInvestimenti()"); ok(A(`S.movs.some(m => m.id === "${primo}")`) === false, "eliminato: l'app non lo ricrea");
+ok(A(`monthAgg(2026, 10).spese`) === A(`(() => { const s = S.movs; S.movs = s.filter(m => m.o !== "investimento"); invalidate(); const v = monthAgg(2026, 10).spese; S.movs = s; invalidate(); return v; })()`), "gli investimenti automatici non entrano nelle spese");
+ok(A(`descInvestimento("${inv[0]}")`).endsWith("mercato finanziario"), "descrizione di partenza: nome del conto + mercato finanziario");
+
 /* ---------- Coda delle modifiche ---------- */
-console.log("7. Coda delle modifiche (unione)");
+console.log("8. Coda delle modifiche (unione)");
 const u = JSON.parse(A(`JSON.stringify(unisciModifiche({ aggiungi: [{ id: "a", v: 1 }], modifica: [{ id: "b", v: 1 }], elimina: [] }, { aggiungi: [], modifica: [{ id: "a", v: 2 }, { id: "b", v: 2 }], elimina: ["c"] }))`));
 ok(u.aggiungi.length === 1 && u.aggiungi[0].v === 2, "modifica di un movimento non ancora inviato: resta un'aggiunta con i dati nuovi");
 ok(u.modifica.length === 1 && u.modifica[0].v === 2, "due modifiche dello stesso movimento: vale l'ultima");
