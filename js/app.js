@@ -593,7 +593,7 @@ function dettaglioMese(i) {
   const r = (l, v, cls) => `<span>${l}</span><b class="${cls || ""}">${eur(v)}</b>`;
   box.dataset.i = i; box.hidden = false;
   box.innerHTML = `<div class="row between"><h3>${MESI[i]} ${UI.y}</h3><button type="button" class="ghost chiudi" data-act="chx" aria-label="Chiudi i dettagli">✕</button></div>
-    <div class="kv small">${r("Entrate lorde", A.ent)}${r("Entrate nette", A.ent - A.taxAcc)}${b ? r("Quota spese prevista", b.mese) : ""}${r("Spese necessarie", A.nec)}${r("Spese extra", A.ext + A.nc)}${UI.inclS ? r("Spese straordinarie", A.straord) : ""}${r("Investiti", A.inv)}${r("Profitto o perdita", ris, sgn(ris))}</div>`;
+    <div class="kv small">${r("Entrate lorde", A.ent)}${r("Entrate nette", A.ent - A.taxAcc)}${r("Spese necessarie", A.nec)}${r("Spese extra", A.ext + A.nc)}${UI.inclS ? r("Spese straordinarie", A.straord) : ""}${r("Profitto o perdita", ris, sgn(ris))}<hr class="kvsep">${b ? r("Quota spese prevista", b.mese) : ""}${UI.showInv ? r("Investiti", A.inv) : ""}</div>`;
 }
 
 /* Grafico a barre delle spese per categoria, con a destra il consumo dell'obiettivo annuo */

@@ -114,6 +114,7 @@ tr.gnec td.sticky{background:var(--g-nec)} tr.gext td.sticky{background:var(--g-
 .objrow .nums{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 .kv{display:grid;grid-template-columns:1fr auto;gap:4px 12px;font-size:14px}
 .kv b{font-variant-numeric:tabular-nums;text-align:right}
+.kv .kvsep{grid-column:1/-1;border:0;border-top:1px dashed rgba(91,107,97,.45);border-top-color:color-mix(in srgb,var(--muted) 45%,transparent);margin:4px 0}
 
 .crow{display:grid;grid-template-columns:minmax(96px,30%) 1fr 62px;gap:8px;align-items:center;padding:5px 2px;border-radius:8px;cursor:pointer}
 .crow:hover{background:var(--surface2)}
