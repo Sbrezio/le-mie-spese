@@ -18,7 +18,7 @@ const META = {
   pedaggi: ["🛣️", "#b8860b"], tel: ["📱", "#ffcf33"], vestiti: ["👕", "#d9a400"], animali: ["🐾", "#e6c35c"], sport: ["🏋️", "#f0ad00"], assic: ["🛡️", "#c7a03a"],
   risto: ["🍕", "#e03131"], zona: ["📍", "#c92a2a"], viaggi: ["✈️", "#f03e3e"], regali: ["🎁", "#fa5252"], abbon: ["📺", "#b02525"], formaz: ["📚", "#1c7ed6"],
   brico: ["🔨", "#ff6b6b"], benef: ["💝", "#d6336c"], altre: ["📦", "#a61e4d"],
-  merc: ["📈", "#1971c2"], oro: ["🪙", "#339af0"], cripto: ["💎", "#1864ab"], airbnb: ["🏡", "#4dabf7"], prof: ["💼", "#e6b800"],
+  merc: ["📈", "#1971c2"], oro: ["🪙", "#339af0"], altriinv: ["📊", "#74c0fc"], cripto: ["💎", "#1864ab"], airbnb: ["🏡", "#4dabf7"], prof: ["💼", "#e6b800"],
   tasse: ["🏛️", "#868e96"],
   stip: ["💶", "#2f9e44"], extra: ["💰", "#37b24d"], mance: ["💵", "#2b8a3e"], royal: ["🎵", "#51cf66"], altrent: ["➕", "#40c057"],
   cred: ["🤝", "#e8590c"], offerto: ["🎉", "#f06595"], noconta: ["🚫", "#adb5bd"]

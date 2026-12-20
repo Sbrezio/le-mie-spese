@@ -5,7 +5,7 @@
      che parte subito, oppure appena torna la connessione. */
 "use strict";
 
-const VERSIONE_APP = "14"; // uguale al numero di VERSIONE in sw.js
+const VERSIONE_APP = "15"; // uguale al numero di VERSIONE in sw.js
 const K_CFG = "spese-collegamento", K_DATI = "spese-dati", K_CODA = "spese-coda";
 
 let SNAP = null;      // ultima copia nota del foglio (più le modifiche già in coda), per trovare le differenze
@@ -163,6 +163,13 @@ function aggiornaStruttura() {
   // Dicembre 2026: niente più investimenti inseriti dallo smistamento, contano solo quelli veri (PAC tra le spese ricorrenti).
   // Il valore vuoto spegne l'inserimento anche sui dispositivi con la versione vecchia dell'app.
   if (S.imp.investimenti_auto_dal !== "") { S.imp.investimenti_auto_dal = ""; cambiato = true; }
+  // Dicembre 2026: "Oro e altri investimenti" diventa due categorie, Oro e Altri investimenti (i movimenti restano in Oro)
+  if (!S.cats.some(c => c.id === "altriinv") && S.cats.some(c => c.id === "oro")) {
+    const i = S.cats.findIndex(c => c.id === "oro");
+    if (/altri investimenti/i.test(S.cats[i].n)) S.cats[i].n = "Oro";
+    S.cats.splice(i + 1, 0, { id: "altriinv", n: "Altri investimenti", g: "inv", e: "📊", col: "#74c0fc", off: false });
+    cambiato = true;
+  }
   if (cambiato) invalidate();
   return cambiato;
 }

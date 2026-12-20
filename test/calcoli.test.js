@@ -259,6 +259,9 @@ ok(vicino(s2.investiti - s1.investiti, 200) && vicino(s2.altri - s1.altri, 200) 
 // l'inserimento automatico dallo smistamento è spento, anche per chi lo aveva attivo
 A(`S.imp.investimenti_auto_dal = "2026-09"; aggiornaStruttura();`);
 ok(A("S.imp.investimenti_auto_dal") === "" && A("aggiornaStruttura()") === false, "investimenti automatici dallo smistamento spenti una volta per tutte");
+// "Oro e altri investimenti" diviso in due categorie, una volta sola
+A(`S.cats = S.cats.filter(c => c.id !== "altriinv"); S.cats.find(c => c.id === "oro").n = "Oro e altri investimenti"; aggiornaStruttura();`);
+ok(A(`S.cats.find(c => c.id === "oro").n`) === "Oro" && A(`S.cats.findIndex(c => c.id === "altriinv") === S.cats.findIndex(c => c.id === "oro") + 1`) && A(`S.cats.find(c => c.id === "altriinv").g`) === "inv" && A("aggiornaStruttura()") === false, "oro e altri investimenti: due categorie, aggiunte una volta sola");
 
 /* ---------- Spesa divisa con più persone ---------- */
 console.log("7 bis. Spesa divisa con più persone");
