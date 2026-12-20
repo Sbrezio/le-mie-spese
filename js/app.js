@@ -377,7 +377,7 @@ function monthPicker() {
    cols: elenco di riepiloghi (un mese, oppure 12 mesi + totale + media).
    Le spunte decidono se straordinarie e investimenti entrano nel risultato. */
 function tableToggles(lt, anno) {
-  return `<div class="row" style="gap:6px 16px">${legBtn(lt)}${anno ? "" : `<label class="chk" for="tS"><input type="checkbox" id="tS" data-act="tS" ${UI.tS ? "checked" : ""}>Conta le spese straordinarie</label>`}<label class="chk" for="tI"><input type="checkbox" id="tI" data-act="tI" ${UI.tI ? "checked" : ""}>Togli anche gli investiti</label></div>`;
+  return `<div class="row" style="gap:6px 16px">${legBtn(lt)}${anno ? "" : `<label class="chk" for="tS"><input type="checkbox" id="tS" data-act="tS" ${UI.tS ? "checked" : ""}>Conta le spese straordinarie</label>`}<label class="chk" for="tI"><input type="checkbox" id="tI" data-act="tI" ${UI.tI ? "checked" : ""}>Mostra e togli gli investimenti</label></div>`;
 }
 function genTable(cols, opt) {
   // Nell'anno si vedono sempre entrate lorde, tasse e nette, e le straordinarie seguono la spunta in cima alla pagina
@@ -392,58 +392,55 @@ function genTable(cols, opt) {
   const oc = x => objCol ? `<td class="n">${x || ""}</td>` : "";
   const any = vals => vals.some(x => Math.abs(x) > 0.004);
   const parts = [lordo ? "entrate lorde meno imposte accantonate" : "entrate nette", "meno spese necessarie, extra e senza categoria"];
-  if (conS) parts.push("meno spese straordinarie"); if (UI.tI) parts.push("meno investiti");
-  const legT = `Risultato = ${parts.join(", ")}. Tocca un gruppo per aprire o chiudere le categorie, tocca una categoria per vedere le spese. Le spese "Non conteggiato" sono escluse.`;
+  if (conS) parts.push("meno spese straordinarie"); if (UI.tI) parts.push("meno quota investimenti (PAC + liquidità da investire; oro e altri investimenti sono pagati dai risparmi e non si tolgono)");
+  const legT = `Risultato = ${parts.join(", ")}. Tocca una riga con la freccia per aprire o chiudere il dettaglio, tocca una categoria per vedere le spese. Le spese "Non conteggiato" sono escluse.`;
   let h = tableToggles(legT, opt.anno) + `<div class="tblwrap"><table><thead><tr><th class="sticky">Voce</th>${head}</tr></thead><tbody>`;
   const grpRow = (id, label, cls, vals, extra) => `<tr class="g grp ${cls} ${UI.open[id] ? "open" : ""}" data-act="tog" data-g="${id}"><td class="sticky">${esc(label)}</td>${cell(vals)}${oc(extra)}</tr>`;
   const catRow = (c, vals, objV) => `<tr class="sub click" data-act="catdet" data-c="${c}" data-y="${opt.y}" data-mo="${dmo}"><td class="sticky">${esc(catLab(c))}</td>${cell(vals)}${oc(objV ? eur0(objV) : "")}</tr>`;
   const sumObj = gs => eur0(S.cats.filter(c => gs.includes(c.g)).reduce((s, c) => s + (S.obj[c.id] || 0), 0));
-  // spese necessarie ed extra (senza straordinarie)
-  const totSp = cols.map(() => 0);
+  // 1. Spese: una riga sola; con un tocco si aprono necessarie, extra e senza categoria (e ognuna si apre nelle categorie)
+  const totSp = cols.map(() => 0), dentro = [];
   for (const g of ["nec", "ext"]) {
     const cs = catsOf(g); const vals = cols.map((A, i) => v(i, cs.reduce((s, c) => s + (A.cat[c.id] || 0), 0)));
     vals.forEach((x, i) => totSp[i] += x);
-    h += grpRow(g, gname(g), "g" + g, vals, sumObj([g]));
-    if (UI.open[g]) cs.forEach(c => { const cv = cols.map((A, i) => v(i, A.cat[c.id] || 0)); if (any(cv)) h += catRow(c.id, cv, S.obj[c.id]); });
+    dentro.push(grpRow(g, gname(g), "sub g" + g, vals, sumObj([g])));
+    if (UI.open[g]) cs.forEach(c => { const cv = cols.map((A, i) => v(i, A.cat[c.id] || 0)); if (any(cv)) dentro.push(catRow(c.id, cv, S.obj[c.id]).replace('class="sub click"', 'class="sub sub2 click"')); });
   }
   const ncV = cols.map((A, i) => v(i, A.cat.__nc || 0));
-  if (any(ncV)) { ncV.forEach((x, i) => totSp[i] += x); h += `<tr class="g click" data-act="catdet" data-c="__nc" data-y="${opt.y}" data-mo="${dmo}"><td class="sticky">❓ Senza categoria</td>${cell(ncV)}${oc("")}</tr>`; }
-  h += `<tr class="g tot"><td class="sticky">Totale spese necessarie + extra</td>${cell(totSp)}${oc(sumObj(["nec", "ext"]))}</tr>`;
+  if (any(ncV)) { ncV.forEach((x, i) => totSp[i] += x); dentro.push(`<tr class="sub click" data-act="catdet" data-c="__nc" data-y="${opt.y}" data-mo="${dmo}"><td class="sticky">❓ Senza categoria</td>${cell(ncV)}${oc("")}</tr>`); }
+  h += grpRow("spese", "Spese necessarie + extra", "tot", totSp, sumObj(["nec", "ext"]));
+  if (UI.open.spese) h += dentro.join("");
   // straordinarie
   if (conS) {
     const strV = cols.map((A, i) => v(i, A.straord));
     h += grpRow("str", "Spese straordinarie", "gstr", strV);
     if (UI.open.str) S.cats.filter(c => c.g === "nec" || c.g === "ext").concat([{ id: "__nc" }]).forEach(c => { const cv = cols.map((A, i) => v(i, A.catS[c.id] || 0)); if (any(cv)) h += catRow(c.id, cv, 0).replace('data-act="catdet"', 'data-act="catdet" data-s="1"'); });
   }
-  // investimenti
-  if (UI.tI) {
-    const invV = cols.map((A, i) => v(i, A.inv));
-    h += grpRow("inv", "Investiti (PAC, oro e altro)", "ginv", invV);
-    if (UI.open.inv) catsOf("inv").forEach(c => { const cv = cols.map((A, i) => v(i, A.cat[c.id] || 0)); if (any(cv)) h += catRow(c.id, cv, 0); });
-    const liqV = cols.map((A, i) => v(i, quotaInvestimenti(A) - investitiPac(A)));
-    if (any(liqV)) h += `<tr class="sub info"><td class="sticky">💧 Liquidità da investire (informativo, non è una spesa)</td>${cell(liqV)}${oc("")}</tr>`;
+  // 2. Entrate nette: una riga sola. Con il lordo attivo si apre in entrate lorde (poi le categorie)
+  //    e imposte accantonate (poi quando sono state versate); senza lordo si apre nelle categorie al netto.
+  const netCat = (A, c) => A.months ? A.months.reduce((s, M) => s + netCat(M, c), 0) : (A.cat[c] || 0) * (!isTassata(c) ? 1 : 1 - taxP(A.y, A.mo));
+  const netV = cols.map((A, i) => v(i, A.ent - A.taxAcc));
+  h += grpRow("net", lordo ? "Entrate nette (lorde − imposte)" : "Entrate nette (tolte le imposte sulle entrate tassate)", "gent", netV);
+  if (UI.open.net && !lordo) catsOf("ent").forEach(c => { const cv = cols.map((A, i) => v(i, netCat(A, c.id))); if (any(cv)) h += catRow(c.id, cv, 0); });
+  if (UI.open.net && lordo) {
+    h += grpRow("ent", "Entrate lorde", "sub gent", cols.map((A, i) => v(i, A.ent)));
+    if (UI.open.ent) catsOf("ent").forEach(c => { const cv = cols.map((A, i) => v(i, A.cat[c.id] || 0)); if (any(cv)) h += catRow(c.id, cv, 0).replace('class="sub click"', 'class="sub sub2 click"'); });
+    h += grpRow("tax", "Imposte accantonate", "sub gtax", cols.map((A, i) => v(i, -A.taxAcc)));
+    if (UI.open.tax) h += `<tr class="sub sub2 info click" data-act="catdet" data-c="tasse" data-y="${opt.y}" data-mo="${dmo}"><td class="sticky">Versate (tocca per vedere quando)</td>${cell(cols.map((A, i) => v(i, A.tax)))}${oc("")}</tr>`;
   }
-  // imposte (solo con lordo)
-  if (lordo) {
-    const accV = cols.map((A, i) => v(i, A.taxAcc));
-    h += grpRow("tax", gname("tax") + " (accantonate sulle entrate tassate)", "gtax", accV);
-    if (UI.open.tax) {
-      h += `<tr class="sub"><td class="sticky">Accantonate sulle entrate</td>${cell(accV)}${oc("")}</tr>`;
-      h += `<tr class="sub info click" data-act="catdet" data-c="tasse" data-y="${opt.y}" data-mo="${dmo}"><td class="sticky">Versate nel periodo (informativo)</td>${cell(cols.map((A, i) => v(i, A.tax)))}${oc("")}</tr>`;
+  // 3. Investimenti, solo con la spunta: quota complessiva; con un tocco PAC, liquidità e (informativo) oro e altri pagati dai risparmi
+  if (UI.tI) {
+    h += grpRow("inv", "Investimenti (quota)", "ginv", cols.map((A, i) => v(i, quotaInvestimenti(A))));
+    if (UI.open.inv) {
+      const cv = cols.map((A, i) => v(i, investitiPac(A))); if (any(cv)) h += catRow(CAT_PAC, cv, 0);
+      const liqV = cols.map((A, i) => v(i, quotaInvestimenti(A) - investitiPac(A)));
+      if (any(liqV)) h += `<tr class="sub info"><td class="sticky">💧 Liquidità da investire (non è una spesa)</td>${cell(liqV)}${oc("")}</tr>`;
+      catsOf("inv").filter(c => c.id !== CAT_PAC).forEach(c => { const cv = cols.map((A, i) => v(i, A.cat[c.id] || 0)); if (any(cv)) h += catRow(c.id, cv, 0).replace('<td class="sticky">' + esc(catLab(c.id)), '<td class="sticky">' + esc(catLab(c.id)) + " (dai risparmi, informativo)").replace('class="sub click"', 'class="sub info click"'); });
     }
   }
   // crediti (informativo)
   const creV = cols.map((A, i) => v(i, A.cre));
   if (any(creV)) h += `<tr class="sub info click" data-act="catdet" data-c="cred" data-y="${opt.y}" data-mo="${dmo}"><td class="sticky">🤝 Crediti verso altri (informativo)</td>${cell(creV)}${oc("")}</tr>`;
-  // entrate
-
-  // Entrate nette: le entrate tassate perdono la percentuale delle imposte, le altre restano intere
-  const netCat = (A, c) => A.months ? A.months.reduce((s, M) => s + netCat(M, c), 0) : (A.cat[c] || 0) * (lordo || !isTassata(c) ? 1 : 1 - taxP(A.y, A.mo));
-  const entV = cols.map((A, i) => v(i, lordo ? A.ent : A.ent - A.taxAcc));
-  h += grpRow("ent", lordo ? "Entrate lorde" : "Entrate nette (tolte le imposte sulle entrate tassate)", "gent", entV);
-  if (UI.open.ent) catsOf("ent").forEach(c => { const cv = cols.map((A, i) => v(i, netCat(A, c.id))); if (any(cv)) h += catRow(c.id, cv, 0); });
-  // risultato
-  if (opt.anno) h += `<tr class="g gent"><td class="sticky">Entrate nette (lorde − tasse)</td>${cell(cols.map((A, i) => v(i, A.ent - A.taxAcc)))}${oc("")}</tr>`;
   const res = cols.map((A, i) => v(i, resultOf(A, conS)));
   h += `<tr class="gres"><td class="sticky">Risultato: profitto o perdita</td>${res.map(x => `<td class="n ${sgn(x)}">${fmt(x)}</td>`).join("")}${oc("")}</tr>`;
   h += `</tbody></table></div>`;

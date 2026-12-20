@@ -103,7 +103,7 @@ ul.clean{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
 tr.gnec td{background:var(--g-nec)} tr.gext td{background:var(--g-ext)} tr.ginv td{background:var(--g-inv)} tr.gtax td{background:var(--g-tax)} tr.gent td{background:var(--g-ent)} tr.gstr td{background:var(--g-str)} tr.gres td{background:var(--g-res);font-weight:700;border-top:2px solid var(--ink)}
 tr.g td{font-weight:700}
 tr.grp{cursor:pointer} tr.grp td:first-child::before{content:"▸ ";display:inline-block;width:14px} tr.grp.open td:first-child::before{content:"▾ "}
-tr.sub td:first-child{padding-left:24px} tr.click{cursor:pointer} tr.click:hover td{background:var(--surface2)}
+tr.sub td:first-child{padding-left:24px} tr.sub2 td:first-child{padding-left:40px} tr.click{cursor:pointer} tr.click:hover td{background:var(--surface2)}
 tr.info td{font-style:italic;color:var(--muted)}
 td.sticky,th.sticky{position:sticky;left:0;background:var(--surface);z-index:1;white-space:normal;min-width:130px;max-width:190px}
 tr.gnec td.sticky{background:var(--g-nec)} tr.gext td.sticky{background:var(--g-ext)} tr.ginv td.sticky{background:var(--g-inv)} tr.gtax td.sticky{background:var(--g-tax)} tr.gent td.sticky{background:var(--g-ent)} tr.gstr td.sticky{background:var(--g-str)} tr.gres td.sticky{background:var(--g-res)}

@@ -387,8 +387,9 @@ function fuelStats(y) {
 function kmDue() { if (!cat("carb")) return false; const km = S.km.slice().sort((a, b) => a.d < b.d ? -1 : 1); const last = km[km.length - 1]; if (!last) return true; return (Date.now() - new Date(last.d + "T12:00:00").getTime()) / 864e5 > 90; }
 
 /* ===== Risultato, imposte, quote dell'anno, patrimonio ===== */
+/* conI = togli anche la quota investimenti (PAC + liquidità da investire) */
 function resultOf(A, conS = UI.tS, conI = UI.tI) {
-  return A.ent - A.taxAcc - A.spese - (conS ? A.straord : 0) - (conI ? A.inv : 0);
+  return A.ent - A.taxAcc - A.spese - (conS ? A.straord : 0) - (conI ? quotaInvestimenti(A) : 0);
 }
 /* Sintesi dell'anno. conS = conta anche le spese straordinarie */
 function sintesiAnno(y, conS) {

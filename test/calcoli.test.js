@@ -66,8 +66,9 @@ function confrontaTutto(titolo) {
   });
   for (const [tS, tI] of [[true, false], [false, false], [true, true], [false, true]]) {
     P(`UI.tS = ${tS}; UI.tI = ${tI};`); A(`UI.tS = ${tS}; UI.tI = ${tI};`);
-    ok(vicino(P(`resultOf(yearAgg(${Y}))`), A(`resultOf(yearAgg(${Y}))`)), `risultato anno con straordinarie=${tS} investimenti=${tI}`);
-    for (let mo = 1; mo <= 12; mo++) ok(vicino(P(`resultOf(monthAgg(${Y}, ${mo}))`), A(`resultOf(monthAgg(${Y}, ${mo}))`)), `risultato mese ${mo} (${tS}, ${tI})`);
+    // Con gli investimenti l'app toglie la quota investimenti (PAC + liquidità) invece di tutti gli investiti del prototipo
+    ok(vicino(P(`resultOf(yearAgg(${Y}))`) + (tI ? A(`(X => X.inv - quotaInvestimenti(X))(yearAgg(${Y}))`) : 0), A(`resultOf(yearAgg(${Y}))`)), `risultato anno con straordinarie=${tS} investimenti=${tI}`);
+    for (let mo = 1; mo <= 12; mo++) ok(vicino(P(`resultOf(monthAgg(${Y}, ${mo}))`) + (tI ? A(`(X => X.inv - quotaInvestimenti(X))(monthAgg(${Y}, ${mo}))`) : 0), A(`resultOf(monthAgg(${Y}, ${mo}))`)), `risultato mese ${mo} (${tS}, ${tI})`);
   }
   P("UI.tS = true; UI.tI = false;"); A("UI.tS = true; UI.tI = false;");
   const pt = JSON.parse(P(`JSON.stringify(taxFund(${Y}))`)), at = JSON.parse(A(`JSON.stringify(taxFund(${Y}))`));
