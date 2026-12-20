@@ -243,7 +243,7 @@ ok(inv.length > 0 && vicino(A("quotaInvestimenti(monthAgg(2026, 3))"), inv.reduc
 ok(vicino(A("quotaInvestimenti(yearAgg(2026))"), A("yearAgg(2026).months.reduce((s, M) => s + quotaInvestimenti(M), 0)")), "quota investimenti dell'anno = somma dei mesi");
 ok(A("quotaInvestimenti(monthAgg(2999, 1))") === 0, "quota investimenti: zero nei mesi futuri");
 const s0 = JSON.parse(A("JSON.stringify((({ Y, ...x }) => x)(sintesiAnno(2026, false)))")), str = A("yearAgg(2026).straord");
-ok(vicino(s0.lorde - s0.tasse, s0.nette) && vicino(s0.investiti + s0.liquidita, s0.quotaInv), "sintesi: lorde - tasse = nette; investiti + liquidità = quota investimenti");
+ok(vicino(s0.lorde - s0.tasse, s0.nette) && vicino(s0.pac + s0.liquidita, s0.quotaInv) && vicino(s0.pac + s0.altri, s0.investiti), "sintesi: lorde - tasse = nette; PAC + liquidità = quota investimenti; PAC + altri = investiti");
 ok(vicino(s0.profitto, s0.nette - s0.spese) && vicino(s0.risparmi, s0.profitto - s0.quotaInv), "sintesi: profitto e quota risparmi");
 ok(vicino(s0.tasso, (1 - s0.mSpese / s0.mEnt) * 100) && vicino(s0.mRisp, s0.mEnt - s0.mSpese - s0.mInv), "sintesi: medie e tasso di risparmio");
 ok(vicino(s0.profitto - A("sintesiAnno(2026, true).profitto"), str), "sintesi: le straordinarie si tolgono solo se incluse");
@@ -251,6 +251,10 @@ ok(vicino(s0.profitto - A("sintesiAnno(2026, true).profitto"), str), "sintesi: l
 A(`S.movs.push({ id: "pac1", d: "2026-03-01", t: "PAC", c: "merc", a: 100, r: "x" }); sortMovs(); invalidate();`);
 const s1 = JSON.parse(A("JSON.stringify((({ Y, ...x }) => x)(sintesiAnno(2026, false)))"));
 ok(vicino(s1.investiti - s0.investiti, 100) && vicino(s0.liquidita - s1.liquidita, 100) && vicino(s1.spese, s0.spese) && vicino(s1.profitto, s0.profitto) && vicino(s1.risparmi, s0.risparmi), "PAC: sposta soldi da liquidità a investiti, senza cambiare spese, profitto e risparmi");
+// oro da 200€: è un investimento pagato con i risparmi, la liquidità da investire non cambia
+A(`S.movs.push({ id: "oro1", d: "2026-03-02", t: "Oro", c: "oro", a: 200, r: "x" }); sortMovs(); invalidate();`);
+const s2 = JSON.parse(A("JSON.stringify((({ Y, ...x }) => x)(sintesiAnno(2026, false)))"));
+ok(vicino(s2.investiti - s1.investiti, 200) && vicino(s2.altri - s1.altri, 200) && vicino(s2.pac, s1.pac) && vicino(s2.liquidita, s1.liquidita) && vicino(s2.spese, s1.spese) && vicino(s2.profitto, s1.profitto), "oro: conta tra gli investimenti ma non tocca la liquidità da investire");
 // l'inserimento automatico dallo smistamento è spento, anche per chi lo aveva attivo
 A(`S.imp.investimenti_auto_dal = "2026-09"; aggiornaStruttura();`);
 ok(A("S.imp.investimenti_auto_dal") === "" && A("aggiornaStruttura()") === false, "investimenti automatici dallo smistamento spenti una volta per tutte");

@@ -420,7 +420,7 @@ function genTable(cols, opt) {
     const invV = cols.map((A, i) => v(i, A.inv));
     h += grpRow("inv", "Investiti (PAC, oro e altro)", "ginv", invV);
     if (UI.open.inv) catsOf("inv").forEach(c => { const cv = cols.map((A, i) => v(i, A.cat[c.id] || 0)); if (any(cv)) h += catRow(c.id, cv, 0); });
-    const liqV = cols.map((A, i) => v(i, quotaInvestimenti(A) - A.inv));
+    const liqV = cols.map((A, i) => v(i, quotaInvestimenti(A) - investitiPac(A)));
     if (any(liqV)) h += `<tr class="sub info"><td class="sticky">💧 Liquidità da investire (informativo, non è una spesa)</td>${cell(liqV)}${oc("")}</tr>`;
   }
   // imposte (solo con lordo)
@@ -523,13 +523,13 @@ function annoSintesi(y) {
   const conS = UI.inclS, D = sintesiAnno(y, conS), Y = D.Y;
   const r = (nome, v, cls, col) => `<div class="${cls || ""}"><span>${nome}</span><b class="${col || ""}">${v === "" ? "" : eur0(v)}</b></div>`;
   const tas = D.tasso == null ? "-" : D.tasso.toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "%";
-  return `<section class="card"><h2>Sintesi ${y} ${legBtn(`<b>Tasse da versare</b>: la percentuale del conto imposte, sulle sole entrate tassate.<br><b>Quota investimenti</b>: quanto lo smistamento manda ai conti segnati "Invest.".<br><b>Investiti</b>: i movimenti delle categorie di investimento (PAC, oro e altro).<br><b>Liquidità da investire</b>: quota investimenti − investiti. Non è una spesa.<br><b>Profitto o perdita</b>: entrate nette − spese${conS ? " − straordinarie" : ""}.<br><b>Quota risparmi</b>: profitto − quota investimenti. È quello che ti è rimasto davvero: può essere diverso dalla quota che lo smistamento manda al conto risparmi.`)}</h2>
+  return `<section class="card"><h2>Sintesi ${y} ${legBtn(`<b>Tasse da versare</b>: la percentuale del conto imposte, sulle sole entrate tassate.<br><b>Quota investimenti</b>: quanto lo smistamento manda ai conti segnati "Invest.".<br><b>Investiti nei PAC</b>: i movimenti della categoria Mercati finanziari, pagati con la quota investimenti.<br><b>Liquidità da investire</b>: quota investimenti − PAC. Non è una spesa.<br><b>Profitto o perdita</b>: entrate nette − spese${conS ? " − straordinarie" : ""}.<br><b>Quota risparmi</b>: profitto − quota investimenti. È quello che ti è rimasto davvero: può essere diverso dalla quota che lo smistamento manda al conto risparmi.<br><b>Usati per oro e altri investimenti</b>: oro, Airbnb e gli altri investimenti fuori dai PAC, pagati con i risparmi.`)}</h2>
     <div class="sint">
       ${r("Entrate lorde", D.lorde, "", "pos")}
       ${r("Tasse da versare", D.tasse)}
       ${r("Entrate nette", D.nette, "tot", "pos")}
       ${r("Quota investimenti", D.quotaInv)}
-      ${r("Investiti (PAC, oro e altro)", D.investiti, "sub")}
+      ${r("Investiti nei PAC", D.pac, "sub")}
       ${r("Liquidità da investire", D.liquidita, "sub", D.liquidita < -0.004 ? "neg" : "")}
       ${r("Spese (necessarie + extra)", Y.spese)}
       ${r("Necessarie", Y.nec, "sub")}
@@ -538,13 +538,14 @@ function annoSintesi(y) {
       ${r("Spese straordinarie", conS ? Y.straord : "")}
       ${r("Profitto o perdita", D.profitto, "tot", sgn(D.profitto))}
       ${r("Quota risparmi", D.risparmi, "tot", sgn(D.risparmi))}
+      ${D.altri ? r("di cui usati per oro e altri investimenti", D.altri, "sub") : ""}
     </div></section>
   <section class="card"><h2>Medie mensili ${legBtn(`Totali dell'anno divisi per i mesi con almeno un movimento (${D.n}). Il mese in corso conta come mese intero: finché non è finito le medie sono provvisorie.`)}</h2>
     <div class="sint">
       ${r("Entrate nette", D.mEnt)}
       ${r("Spese" + (conS ? " (straordinarie comprese)" : ""), D.mSpese)}
       ${r("Investimenti (quota)", D.mInv)}
-      ${r("di cui investiti", D.mInvestiti, "sub")}
+      ${r("di cui investiti nei PAC", D.mInvestiti, "sub")}
       ${r("Risparmi", D.mRisp, "", sgn(D.mRisp))}
     </div></section>
   <section class="card"><div class="row between"><h2>Tasso di risparmio ${legBtn(`1 − (media spese / media entrate nette). È la parte delle entrate nette che non spendi: comprende sia gli investimenti sia i risparmi.`)}</h2><span class="big ${sgn(D.tasso)}">${tas}</span></div></section>`;
@@ -766,32 +767,36 @@ function openNota(id) {
 }
 
 /* ===== Anno: investimenti e risparmi (separati dalle spese) =====
-   Totale investimenti = investiti + liquidità da investire. Si apre con un tocco per vedere il dettaglio. */
+   Totale investimenti = PAC + liquidità da investire + oro e altri investimenti (questi ultimi pagati con i risparmi,
+   quindi tolti da Tot Risparmi). Si apre con un tocco per vedere il dettaglio. Ultima colonna: media mensile. */
 function invRisparmiHTML(y) {
   const now = new Date(); const ultimo = y < now.getFullYear() ? 12 : y > now.getFullYear() ? 0 : now.getMonth() + 1;
   const mesi = Array.from({ length: 12 }, (_, i) => i + 1);
   const Y = yearAgg(y); const inv = catsOf("inv").filter(c => Y.cat[c.id]);
   const risp = contiCon("conti_risparmio").map(id => S.acc.find(a => a.id === id)).filter(Boolean);
-  const valInv = Y.months.map(A => A.inv), valQuota = Y.months.map(A => quotaInvestimenti(A));
-  const valLiq = valQuota.map((q, i) => q - valInv[i]);
+  const valQuota = Y.months.map(A => quotaInvestimenti(A)), valAltri = Y.months.map(A => investitiAltri(A));
+  const valLiq = valQuota.map((q, i) => q - investitiPac(Y.months[i]));
+  const valTotInv = valQuota.map((q, i) => q + valAltri[i]);
   const valRisp = risp.map(a => mesi.map(mo => mo <= ultimo ? quotaConto(y, mo, a.id) : 0));
-  const totRisp = mesi.map((_, i) => valRisp.reduce((s, r) => s + r[i], 0));
-  const tot = mesi.map((_, i) => valQuota[i] + totRisp[i]);
+  const totRisp = mesi.map((_, i) => valRisp.reduce((s, r) => s + r[i], 0) - valAltri[i]);
+  const tot = mesi.map((_, i) => valTotInv[i] + totRisp[i]);
+  const nMedia = Y.nMesi;
   let cum = 0; const prog = tot.map((x, i) => i < ultimo ? (cum += x) : null);
   const cel = (v, b) => `<td class="n">${b ? "<b>" : ""}${v == null ? "" : Math.abs(v) > 0.004 ? eur0(v) : ""}${b ? "</b>" : ""}</td>`;
-  const riga = (nome, vals, cls, b, totale, attr) => `<tr class="${cls || ""}" ${attr || ""}><td class="sticky">${nome}</td>${vals.map(v => cel(v, b)).join("")}${cel(totale === undefined ? vals.reduce((s, v) => s + (v || 0), 0) : totale, true)}</tr>`;
+  const riga = (nome, vals, cls, b, totale, attr, senzaMedia) => { const t = totale === undefined ? vals.reduce((s, v) => s + (v || 0), 0) : totale;
+    return `<tr class="${cls || ""}" ${attr || ""}><td class="sticky">${nome}</td>${vals.map(v => cel(v, b)).join("")}${cel(t, true)}${cel(senzaMedia ? null : t / nMedia, b)}</tr>`; };
   // Riga con il dettaglio a scomparsa
   const gruppo = (id, nome, vals, cls) => riga(nome, vals, `g grp ${cls} ${UI.open[id] ? "open" : ""}`, true, undefined, `data-act="tog" data-g="${id}"`);
   const breve = a => esc(a.n.replace(/\s*\(.*?\)\s*/g, " ").trim() || a.n);
   if (!valQuota.some(v => v) && !inv.length && !risp.length) return "";
   const nomeRisp = `Tot Risparmi (${risp.map(breve).join(", ")})`;
-  return `<section class="card"><h2>Investimenti e risparmi ${legBtn(`Soldi messi da parte, separati dalle spese. Totale investimenti = quota che lo smistamento manda ai conti segnati "Invest.": una parte è già investita (PAC, oro e altro), il resto è liquidità da investire. Risparmi = quota che lo smistamento manda ai conti segnati "Risparmi". Tocca "Totale investimenti" per aprire o chiudere il dettaglio.`)}</h2>
-    <div class="tblwrap"><table><thead><tr><th class="sticky">Voce</th>${MESI3.map(m => `<th class="n">${m}</th>`).join("")}<th class="n">Totale</th></tr></thead><tbody>
-    ${gruppo("invd", "Totale investimenti", valQuota, "ginv")}
+  return `<section class="card"><h2>Investimenti e risparmi ${legBtn(`Soldi messi da parte, separati dalle spese. Totale investimenti = quota che lo smistamento manda ai conti segnati "Invest." (una parte è già nei PAC, il resto è liquidità da investire) + oro e altri investimenti. Oro e altri investimenti sono pagati con i risparmi: non toccano la liquidità da investire e sono tolti da Tot Risparmi. Risparmi = quota che lo smistamento manda ai conti segnati "Risparmi", meno oro e altri investimenti. Media = totale diviso per i mesi con almeno un movimento (${nMedia}). Tocca "Totale investimenti" per aprire o chiudere il dettaglio.`)}</h2>
+    <div class="tblwrap"><table><thead><tr><th class="sticky">Voce</th>${MESI3.map(m => `<th class="n">${m}</th>`).join("")}<th class="n">Totale</th><th class="n">Media</th></tr></thead><tbody>
+    ${gruppo("invd", "Totale investimenti", valTotInv, "ginv")}
     ${UI.open.invd ? inv.map(c => riga(esc(catLab(c.id)), Y.months.map(A => A.cat[c.id] || 0), "sub click", false, undefined, `data-act="catdet" data-c="${c.id}" data-y="${y}" data-mo=""`)).join("") + riga("💧 Liquidità da investire", valLiq, "sub") : ""}
-    ${risp.length === 1 ? riga(nomeRisp, totRisp, "gent", true) : risp.length ? gruppo("rispd", nomeRisp, totRisp, "gent") + (UI.open.rispd ? risp.map((a, i) => riga(esc(a.n), valRisp[i], "sub")).join("") : "") : ""}
+    ${risp.length === 1 ? riga(nomeRisp, totRisp, "gent", true) : risp.length ? gruppo("rispd", nomeRisp, totRisp, "gent") + (UI.open.rispd ? risp.map((a, i) => riga(esc(a.n), valRisp[i], "sub")).join("") + (valAltri.some(v => Math.abs(v) > 0.004) ? riga("− oro e altri investimenti", valAltri.map(v => -v), "sub") : "") : "") : ""}
     ${riga("Totale messo da parte", tot, "gres", true)}
-    ${riga("Progressivo da inizio anno", prog, "sub", false, prog.filter(v => v != null).pop() || 0)}
+    ${riga("Progressivo da inizio anno", prog, "sub", false, prog.filter(v => v != null).pop() || 0, "", true)}
     </tbody></table></div></section>`;
 }
 

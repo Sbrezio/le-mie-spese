@@ -165,7 +165,12 @@ function ripNonTassate(tpPct) {
 /* ===== Investimenti e risparmi dallo smistamento =====
    In Impostazioni: conti_investimento e conti_risparmio (elenchi di id dei conti).
    Quota investimenti = quanto lo smistamento manda ai conti di investimento.
-   Investiti = movimenti delle categorie di investimento (PAC, oro...). Liquidità da investire = la differenza: non è una spesa. */
+   Investiti nei PAC = categoria "Mercati finanziari": sono pagati con la quota investimenti.
+   Liquidità da investire = quota investimenti − PAC: non è una spesa.
+   Oro, Airbnb e gli altri investimenti sono pagati con i risparmi: non toccano la liquidità da investire. */
+const CAT_PAC = "merc";
+function investitiPac(A) { return A.cat[CAT_PAC] || 0; }
+function investitiAltri(A) { return A.inv - investitiPac(A); }
 function contiCon(chiave) { return (S.imp[chiave] || "").split(",").map(x => x.trim()).filter(Boolean); }
 function isInvestimento(id) { return contiCon("conti_investimento").includes(id); }
 function isRisparmio(id) { return contiCon("conti_risparmio").includes(id); }
@@ -179,10 +184,10 @@ function quotaConto(y, mo, id) {
   return r2(st + t + nt);
 }
 /* Quota investimenti di un mese (A = monthAgg) o di un anno (A = yearAgg). I mesi futuri valgono 0.
-   Se nessun conto è segnato come "Invest." la quota coincide con quanto si è investito. */
+   Se nessun conto è segnato come "Invest." la quota coincide con quanto si è investito nei PAC. */
 function quotaInvestimenti(A) {
   if (A.months) return A.months.reduce((s, M) => s + quotaInvestimenti(M), 0);
-  const conti = contiCon("conti_investimento").filter(id => S.acc.some(a => a.id === id)); if (!conti.length) return A.inv;
+  const conti = contiCon("conti_investimento").filter(id => S.acc.some(a => a.id === id)); if (!conti.length) return investitiPac(A);
   const now = new Date(); if (ymOf(A.y, A.mo) > ymOf(now.getFullYear(), now.getMonth() + 1)) return 0;
   return conti.reduce((s, id) => s + quotaConto(A.y, A.mo, id), 0);
 }
@@ -390,8 +395,9 @@ function sintesiAnno(y, conS) {
   const Y = yearAgg(y); const nette = Y.ent - Y.taxAcc; const spese = Y.spese + (conS ? Y.straord : 0);
   const quotaInv = Y.months.reduce((s, A) => s + quotaInvestimenti(A), 0);
   const profitto = nette - spese, risparmi = profitto - quotaInv; const n = Y.nMesi;
-  return { Y, lorde: Y.ent, tasse: Y.taxAcc, nette, quotaInv, investiti: Y.inv, liquidita: quotaInv - Y.inv, spese, profitto, risparmi, n,
-    mEnt: nette / n, mSpese: spese / n, mInv: quotaInv / n, mInvestiti: Y.inv / n, mRisp: risparmi / n, tasso: nette > 0 ? (1 - spese / nette) * 100 : null };
+  const pac = investitiPac(Y), altri = investitiAltri(Y);
+  return { Y, lorde: Y.ent, tasse: Y.taxAcc, nette, quotaInv, investiti: Y.inv, pac, altri, liquidita: quotaInv - pac, spese, profitto, risparmi, n,
+    mEnt: nette / n, mSpese: spese / n, mInv: quotaInv / n, mInvestiti: pac / n, mRisp: risparmi / n, tasso: nette > 0 ? (1 - spese / nette) * 100 : null };
 }
 function taxFund(y) {
   const B = budgetYear(y); let acc = 0, vers = 0; const rows = [];
