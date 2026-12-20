@@ -1060,7 +1060,9 @@ function afterRender() {
     ds.push({ type: "line", label: "Quota spese prevista", data: cut(BY.map(b => b ? r2(b.mese) : null)), borderColor: cssVar("--ink"), backgroundColor: cssVar("--ink"), borderWidth: 2, stepped: "middle", stack: "quota", pointRadius: 0, hidden: !UI.lineQ });
     ds.push({ type: "line", label: "Entrate lorde", data: cut(Y.months.map(a => r2(a.ent))), borderColor: "#2b8a3e", backgroundColor: "#2b8a3e", stack: "lorde", tension: .3, pointRadius: 3, hidden: !UI.lineL });
     ds.push({ type: "line", label: "Entrate nette", data: cut(Y.months.map(a => r2(a.ent - a.taxAcc))), borderColor: "#69db7c", backgroundColor: "#69db7c", borderDash: [6, 4], stack: "nette", tension: .3, pointRadius: 3, hidden: !UI.lineN });
-    charts.push(new Chart(el, { data: { labels: MESI3, datasets: ds }, options: { maintainAspectRatio: false, onClick: (e, _, ch) => { const p = ch.getElementsAtEventForMode(e, "index", { intersect: false }, true); if (p.length) dettaglioMese(p[0].index); }, onHover: e => { e.native.target.style.cursor = "pointer"; }, plugins: { tooltip: { enabled: false } }, scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, grid: { color: line }, ticks: { callback: v => v.toLocaleString("it-IT") + "€" } } } } }));
+    // Il mese toccato si ricava dall'asse dei mesi (cercare la barra non funziona finché il grafico si sta ancora disegnando)
+    const meseToccato = (e, ch) => { const i = Math.round(ch.scales.x.getValueForPixel(e.x)); return i >= 0 && i < 12 ? i : null; };
+    charts.push(new Chart(el, { data: { labels: MESI3, datasets: ds }, options: { maintainAspectRatio: false, onClick: (e, _, ch) => { const i = meseToccato(e, ch); if (i != null) dettaglioMese(i); }, onHover: e => { e.native.target.style.cursor = "pointer"; }, plugins: { tooltip: { enabled: false } }, scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, grid: { color: line }, ticks: { callback: v => v.toLocaleString("it-IT") + "€" } } } } }));
 
   }
 }
