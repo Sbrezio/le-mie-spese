@@ -5,7 +5,7 @@
      che parte subito, oppure appena torna la connessione. */
 "use strict";
 
-const VERSIONE_APP = "11"; // uguale al numero di VERSIONE in sw.js
+const VERSIONE_APP = "12"; // uguale al numero di VERSIONE in sw.js
 const K_CFG = "spese-collegamento", K_DATI = "spese-dati", K_CODA = "spese-coda";
 
 let SNAP = null;      // ultima copia nota del foglio (più le modifiche già in coda), per trovare le differenze
@@ -50,6 +50,10 @@ const SI = v => v === true || String(v == null ? "" : v).trim().toUpperCase() ==
 const numO = v => { if (v === "" || v == null) return null; const n = typeof v === "number" ? v : parseNum(v); return isNaN(n) ? null : n; };
 const txt = v => v == null ? "" : String(v);
 
+/* Spesa divisa con più persone: nella colonna "persona" del foglio si scrive "Nome=importo=SI; Nome=importo=NO" (SI = ha pagato) */
+function personeInTesto(pp) { return pp.map(p => p.n.replace(/[=;]/g, " ").trim() + "=" + p.a + "=" + (p.ok ? "SI" : "NO")).join("; "); }
+function personeDaTesto(s) { return s.split(";").map(x => x.split("=")).filter(x => x[0].trim()).map(x => ({ n: x[0].trim(), a: numO(x[1]) || 0, ok: SI(x[2]) })); }
+
 function rigaInMov(r) {
   const m = { id: txt(r.id), d: txt(r.data).slice(0, 10), t: txt(r.descrizione), c: r.categoria ? txt(r.categoria) : null, a: numO(r.importo) || 0 };
   if (r.nota) m.n = txt(r.nota);
@@ -58,6 +62,7 @@ function rigaInMov(r) {
   if (m.c === "carb") m.ft = r.carburante === "gpl" ? "gpl" : "benzina";
   if (r.divisa_tipo === "credito" || r.divisa_tipo === "offerto") {
     m.sh = { mia: numO(r.quota_mia) || 0, tipo: r.divisa_tipo === "offerto" ? "reg" : "cred", chi: txt(r.persona), ok: SI(r.credito_saldato) };
+    if (m.sh.tipo === "cred" && m.sh.chi.includes("=")) { m.sh.pp = personeDaTesto(m.sh.chi); m.sh.chi = ""; m.sh.ok = m.sh.pp.every(p => p.ok); }
   } else {
     if (r.persona) m.chi = txt(r.persona);
     if (SI(r.credito_saldato)) m.ok = true;
@@ -71,7 +76,7 @@ function movInRiga(m) {
   return {
     id: m.id, data: m.d, descrizione: m.t || "", categoria: m.c || "", importo: m.a,
     quota_mia: m.sh ? m.sh.mia : "", divisa_tipo: m.sh ? (m.sh.tipo === "reg" ? "offerto" : "credito") : "",
-    persona: m.sh ? (m.sh.chi || "") : (m.chi || ""), credito_saldato: (m.sh ? m.sh.ok : m.ok) ? "SI" : "",
+    persona: m.sh ? (m.sh.pp ? personeInTesto(m.sh.pp) : m.sh.chi || "") : (m.chi || ""), credito_saldato: (m.sh ? m.sh.ok : m.ok) ? "SI" : "",
     straordinaria: m.s ? "SI" : "", litri: m.l || "", carburante: m.c === "carb" ? (m.ft || "benzina") : "",
     nota: m.n || "", ricorrente_id: m.r || "", da_verificare: m.dv ? "SI" : "", origine: m.o || "app"
   };
@@ -134,22 +139,7 @@ function caricaCache() {
 function applicaDalFoglio(j) {
   S = daFoglio(j); sortMovs(); invalidate();
   SNAP = istantanea(); salvaLocale();
-  if (aggiornaStruttura() | aggiornaInvestimenti()) persist(); // le modifiche partono verso il foglio come tutte le altre
-}
-
-/* Movimenti automatici di investimento (da investimenti_auto_dal): li crea quando arriva lo stipendio e li tiene aggiornati.
-   Se Denis ne modifica uno a mano (origine diventa "app") o lo elimina, l'app non lo tocca più. */
-function aggiornaInvestimenti() {
-  invalidate();
-  const att = investimentiAttesi(); if (!att.length) return false;
-  const gestiti = new Set(contiCon("investimenti_gestiti")); let cambiato = false;
-  for (const x of att) {
-    const m = S.movs.find(v => v.id === x.id);
-    if (!m) { if (gestiti.has(x.id)) continue; S.movs.push({ id: x.id, d: x.d, t: x.t, c: x.c, a: x.a, o: "investimento" }); gestiti.add(x.id); cambiato = true; }
-    else if (m.o === "investimento" && (Math.abs(m.a - x.a) > 0.004 || m.d !== x.d || m.t !== x.t)) { m.a = x.a; m.d = x.d; m.t = x.t; cambiato = true; }
-  }
-  if (cambiato) { S.imp.investimenti_gestiti = [...gestiti].join(","); sortMovs(); invalidate(); }
-  return cambiato;
+  if (aggiornaStruttura()) persist(); // le modifiche partono verso il foglio come tutte le altre
 }
 
 /* Aggiornamenti una tantum dei dati quando cambia l'app (restituisce true se ha cambiato qualcosa) */
@@ -167,10 +157,12 @@ function aggiornaStruttura() {
     const r = S.acc.find(a => /rispar/i.test(a.n) && !a.tasse && !a.spesa) || S.acc.find(a => !a.tasse && !a.spesa);
     if (r) { S.imp.conto_entrate_non_tassate = r.id; cambiato = true; }
   }
-  // Novembre 2026: conti di investimento e di risparmio (riconosciuti dal nome), investimenti automatici da dicembre 2026
+  // Novembre 2026: conti di investimento e di risparmio (riconosciuti dal nome)
   if (S.imp.conti_investimento == null) { S.imp.conti_investimento = S.acc.filter(a => /invest/i.test(a.n) && !a.spesa && !a.tasse).map(a => a.id).join(","); cambiato = true; }
   if (S.imp.conti_risparmio == null) { S.imp.conti_risparmio = S.acc.filter(a => /rispar/i.test(a.n) && !a.spesa && !a.tasse).map(a => a.id).join(","); cambiato = true; }
-  if (S.imp.investimenti_auto_dal == null) { S.imp.investimenti_auto_dal = "2026-12"; cambiato = true; }
+  // Dicembre 2026: niente più investimenti inseriti dallo smistamento, contano solo quelli veri (PAC tra le spese ricorrenti).
+  // Il valore vuoto spegne l'inserimento anche sui dispositivi con la versione vecchia dell'app.
+  if (S.imp.investimenti_auto_dal !== "") { S.imp.investimenti_auto_dal = ""; cambiato = true; }
   if (cambiato) invalidate();
   return cambiato;
 }
@@ -179,7 +171,6 @@ function aggiornaStruttura() {
 /* Chiamata dalle schermate dopo ogni modifica a S */
 function persist() {
   invalidate();
-  if (S && SNAP) aggiornaInvestimenti(); // se sono cambiate entrate o percentuali, aggiorna i movimenti automatici di investimento
   if (!S || !SNAP) return;
   GEN++;
   // Obiettivi modificati nelle schermate: si salvano come obiettivi dell'anno che si sta guardando

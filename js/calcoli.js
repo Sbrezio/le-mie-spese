@@ -126,10 +126,26 @@ function contrib(m) {
   if (c === "noconta") return [];
   if (c === "cred" && m.ok && !m.sh) return [];
   if (!m.sh || grpOf(c) === "ent") return [[c, m.a]];
-  const out = [[c, m.sh.mia]]; const rest = r2(m.a - m.sh.mia);
-  if (rest > 0 && !(m.sh.tipo === "cred" && m.sh.ok)) out.push([m.sh.tipo === "reg" ? (cat("offerto") ? "offerto" : cat("regali") ? "regali" : c) : "cred", rest]);
+  const out = [[c, m.sh.mia]];
+  if (m.sh.tipo === "cred") { // conta solo la parte di chi non ha ancora pagato
+    const aperti = r2(persone(m).filter(p => !p.ok).reduce((s, p) => s + p.a, 0));
+    if (aperti > 0) out.push(["cred", aperti]);
+    return out;
+  }
+  const rest = r2(m.a - m.sh.mia);
+  if (rest > 0) out.push([cat("offerto") ? "offerto" : cat("regali") ? "regali" : c, rest]);
   return out;
 }
+/* Chi deve restituire una parte della spesa divisa: elenco di { n: nome, a: importo, ok: ha pagato }.
+   Con più persone l'elenco sta in m.sh.pp; con una sola bastano m.sh.chi e m.sh.ok. */
+function persone(m) {
+  if (!m.sh || m.sh.tipo !== "cred") return [];
+  if (m.sh.pp) return m.sh.pp;
+  const rest = r2(m.a - m.sh.mia);
+  return rest > 0 ? [{ n: m.sh.chi || "", a: rest, ok: !!m.sh.ok }] : [];
+}
+/* Divisione in parti uguali tra me e n persone: quota di ogni persona (i centesimi che avanzano restano a me) */
+function quotaUguale(a, n) { return Math.floor(Math.round(a * 100) / (n + 1)) / 100; }
 
 /* Riepilogo di un mese */
 /* Entrate tassate: su queste (e solo su queste) si accantona la percentuale del conto imposte.
@@ -147,8 +163,9 @@ function ripNonTassate(tpPct) {
 }
 /* a = conto (con le percentuali del mese); tpPct = percentuale del conto imposte in quel mese */
 /* ===== Investimenti e risparmi dallo smistamento =====
-   In Impostazioni: conti_investimento e conti_risparmio (elenchi di id dei conti), investimenti_auto_dal (aaaa-mm),
-   inv_desc_<id conto> (descrizione dei movimenti automatici). */
+   In Impostazioni: conti_investimento e conti_risparmio (elenchi di id dei conti).
+   Quota investimenti = quanto lo smistamento manda ai conti di investimento.
+   Investiti = movimenti delle categorie di investimento (PAC, oro...). Liquidità da investire = la differenza: non è una spesa. */
 function contiCon(chiave) { return (S.imp[chiave] || "").split(",").map(x => x.trim()).filter(Boolean); }
 function isInvestimento(id) { return contiCon("conti_investimento").includes(id); }
 function isRisparmio(id) { return contiCon("conti_risparmio").includes(id); }
@@ -161,25 +178,13 @@ function quotaConto(y, mo, id) {
   const t = prev.entExtraTax * a.p / 100, nt = (prev.entExtra - prev.entExtraTax) * pctNonTassate(a, tpPct) / 100;
   return r2(st + t + nt);
 }
-function descInvestimento(id) {
-  const a = S.acc.find(x => x.id === id);
-  return S.imp["inv_desc_" + id] || ((a ? a.n.replace(/\s*\(.*?\)\s*/g, " ").trim() : "Investimento") + " mercato finanziario");
-}
-/* Movimenti di investimento che dovrebbero esserci: uno per conto di investimento, nei mesi con lo stipendio, dal mese di partenza a oggi */
-function investimentiAttesi() {
-  const dal = S.imp.investimenti_auto_dal; const conti = contiCon("conti_investimento"); if (!dal || !conti.length) return [];
-  const now = new Date(); const fino = ymOf(now.getFullYear(), now.getMonth() + 1); const out = [];
-  let [y, mo] = dal.split("-").map(Number); let g = 0;
-  while (g++ < 600) {
-    const ym = ymOf(y, mo); if (ym > fino) break;
-    const stip = S.movs.filter(m => m.c === "stip" && m.d.startsWith(ym)).sort((a, b) => a.d < b.d ? -1 : 1)[0];
-    if (stip) for (const id of conti) {
-      const a = quotaConto(y, mo, id);
-      if (a > 0.004) out.push({ id: "inv-" + id + "-" + ym, d: stip.d, t: descInvestimento(id), c: "merc", a });
-    }
-    mo++; if (mo > 12) { mo = 1; y++; }
-  }
-  return out;
+/* Quota investimenti di un mese (A = monthAgg) o di un anno (A = yearAgg). I mesi futuri valgono 0.
+   Se nessun conto è segnato come "Invest." la quota coincide con quanto si è investito. */
+function quotaInvestimenti(A) {
+  if (A.months) return A.months.reduce((s, M) => s + quotaInvestimenti(M), 0);
+  const conti = contiCon("conti_investimento").filter(id => S.acc.some(a => a.id === id)); if (!conti.length) return A.inv;
+  const now = new Date(); if (ymOf(A.y, A.mo) > ymOf(now.getFullYear(), now.getMonth() + 1)) return 0;
+  return conti.reduce((s, id) => s + quotaConto(A.y, A.mo, id), 0);
 }
 function pctNonTassate(a, tpPct) { if (a.tasse) return 0; return (+a.p || 0) + (ripNonTassate(tpPct)[a.id] || 0); }
 function emptyAgg() { return { cat: {}, catS: {}, nec: 0, ext: 0, nc: 0, inv: 0, tax: 0, cre: 0, ent: 0, stip: 0, entExtra: 0, entTax: 0, entExtraTax: 0, taxAcc: 0, straord: 0, spese: 0, n: 0, ncCount: 0, movs: [] }; }
@@ -351,7 +356,7 @@ function descSuggestions(q, tipo) {
 function allCred() {
   const out = S.cred.map(c => Object.assign({ src: "man" }, c));
   for (const m of S.movs) if (m.c === "cred" && !m.sh) out.push({ id: "mv_" + m.id, mov: m.id, tipo: "credito", chi: m.chi || "Senza nome", a: m.a, mot: m.t, d: m.d, ok: !!m.ok, src: "mov" });
-  for (const m of S.movs) if (m.sh && m.sh.tipo === "cred" && m.a - m.sh.mia > 0) out.push({ id: "mv_" + m.id, mov: m.id, tipo: "credito", chi: m.sh.chi || "Senza nome", a: r2(m.a - m.sh.mia), mot: m.t, d: m.d, ok: !!m.sh.ok, src: "mov" });
+  for (const m of S.movs) persone(m).forEach((p, i) => out.push({ id: "mv_" + m.id + "#" + i, mov: m.id, tipo: "credito", chi: p.n || "Senza nome", a: p.a, mot: m.t, d: m.d, ok: !!p.ok, src: "mov" }));
   return out.sort((a, b) => a.d < b.d ? 1 : -1);
 }
 
@@ -377,9 +382,16 @@ function fuelStats(y) {
 function kmDue() { if (!cat("carb")) return false; const km = S.km.slice().sort((a, b) => a.d < b.d ? -1 : 1); const last = km[km.length - 1]; if (!last) return true; return (Date.now() - new Date(last.d + "T12:00:00").getTime()) / 864e5 > 90; }
 
 /* ===== Risultato, imposte, quote dell'anno, patrimonio ===== */
-function resultOf(A) {
-  const lordo = LORDO(), tp = taxP();
-  return A.ent - A.taxAcc - A.spese - (UI.tS ? A.straord : 0) - (UI.tI ? A.inv : 0);
+function resultOf(A, conS = UI.tS, conI = UI.tI) {
+  return A.ent - A.taxAcc - A.spese - (conS ? A.straord : 0) - (conI ? A.inv : 0);
+}
+/* Sintesi dell'anno. conS = conta anche le spese straordinarie */
+function sintesiAnno(y, conS) {
+  const Y = yearAgg(y); const nette = Y.ent - Y.taxAcc; const spese = Y.spese + (conS ? Y.straord : 0);
+  const quotaInv = Y.months.reduce((s, A) => s + quotaInvestimenti(A), 0);
+  const profitto = nette - spese, risparmi = profitto - quotaInv; const n = Y.nMesi;
+  return { Y, lorde: Y.ent, tasse: Y.taxAcc, nette, quotaInv, investiti: Y.inv, liquidita: quotaInv - Y.inv, spese, profitto, risparmi, n,
+    mEnt: nette / n, mSpese: spese / n, mInv: quotaInv / n, mInvestiti: Y.inv / n, mRisp: risparmi / n, tasso: nette > 0 ? (1 - spese / nette) * 100 : null };
 }
 function taxFund(y) {
   const B = budgetYear(y); let acc = 0, vers = 0; const rows = [];

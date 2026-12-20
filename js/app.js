@@ -1,7 +1,7 @@
 /* Interfaccia dell'app "Le mie spese": schermate, moduli, finestre, grafici. */
 "use strict";
 /* ===== Navigazione ===== */
-const UI = { tab: "ins", y: new Date().getFullYear(), mo: new Date().getMonth() + 1, inclS: false, showInv: false, lineL: true, lineN: true, lineQ: true, tS: true, tI: false, altro: null, open: {}, f: { mo: String(new Date().getMonth() + 1), c: "", q: "" }, form: null };
+const UI = { tab: "ins", y: new Date().getFullYear(), mo: new Date().getMonth() + 1, inclS: false, showInv: false, lineL: true, lineN: true, lineQ: true, tS: true, tI: false, altro: null, open: {}, f: { mo: String(new Date().getMonth() + 1), c: "", q: "" }, form: null, annoSez: "sin" };
 let charts = [];
 function killCharts() { charts.forEach(c => { try { c.destroy(); } catch (e) { } }); charts = []; }
 function go(tab, sub) { UI.tab = tab; if (tab === "altro") UI.altro = sub || null; render(); window.scrollTo(0, 0); }
@@ -38,20 +38,61 @@ function render() {
 function newForm(m) {
   if (m) {
     const g = grpOf(m.c);
-    return { id: m.id, tipo: g === "ent" ? "ent" : "spe", a: String(m.a).replace(".", ","), t: m.t, c: m.c || "", d: m.d, n: m.n || "", s: !!m.s, l: m.l ? String(m.l).replace(".", ",") : "", sh: !!m.sh, mia: m.sh ? String(m.sh.mia).replace(".", ",") : "", shT: m.sh ? m.sh.tipo : "cred", chi: m.sh ? m.sh.chi || "" : (m.chi || ""), ft: m.ft || "", manual: true, r: m.r };
+    return { id: m.id, tipo: g === "ent" ? "ent" : "spe", a: String(m.a).replace(".", ","), t: m.t, c: m.c || "", d: m.d, n: m.n || "", s: !!m.s, l: m.l ? String(m.l).replace(".", ",") : "", sh: !!m.sh, mia: m.sh ? String(m.sh.mia).replace(".", ",") : "", shT: m.sh ? m.sh.tipo : "cred", pp: persone(m).map(p => ({ n: p.n, a: String(p.a).replace(".", ","), ok: !!p.ok })), chi: m.sh ? "" : (m.chi || ""), ft: m.ft || "", manual: true, r: m.r };
   }
-  return { id: null, tipo: "spe", a: "", t: "", c: "", d: todayISO(), n: "", s: false, l: "", sh: false, mia: "", shT: "cred", chi: "", manual: false };
+  return { id: null, tipo: "spe", a: "", t: "", c: "", d: todayISO(), n: "", s: false, l: "", sh: false, mia: "", shT: "cred", pp: [], chi: "", manual: false };
 }
 /* Quante volte è stata usata ogni categoria: serve a mettere in cima le più scelte */
 function catUse() { if (!CACHE.use) { CACHE.use = {}; S.movs.forEach(m => { if (m.c) CACHE.use[m.c] = (CACHE.use[m.c] || 0) + 1; }); } return CACHE.use; }
-function catOptions(tipo, sel, noNew) {
-  const gs = OKG(tipo); const U = catUse();
-  let h = `<option value="">Scegli la categoria</option>`;
-  for (const g of gs) {
-    const cs = catsOf(g).filter(c => !c.off || c.id === sel).sort((a, b) => (U[b.id] || 0) - (U[a.id] || 0)); if (!cs.length) continue;
-    h += `<optgroup label="${esc(gname(g))}">` + cs.map(c => `<option value="${c.id}" ${c.id === sel ? "selected" : ""}>${esc(c.e + " " + c.n)}</option>`).join("") + `</optgroup>`;
-  }
-  return h + (noNew ? "" : `<option value="__new">+ Nuova categoria...</option>`);
+const CAT_VUOTA = `<span class="muted">Scegli la categoria</span>`;
+/* Elenco delle categorie con la barra "Cerca". cb riceve l'id scelto. */
+function openCatPicker(tipo, sel, noNew, cb) {
+  const U = catUse(); const holder = document.createElement("div");
+  const voci = q => {
+    const n = norm(q);
+    return OKG(tipo).map(g => {
+      const cs = catsOf(g).filter(c => (!c.off || c.id === sel) && norm(c.n).includes(n)).sort((a, b) => (U[b.id] || 0) - (U[a.id] || 0));
+      return cs.length ? `<div class="dayh">${esc(gname(g))}</div>` + cs.map(c => `<button type="button" class="catvoce${c.id === sel ? " on" : ""}" data-cid="${esc(c.id)}"><span class="emo">${esc(c.e)}</span> ${esc(c.n)}</button>`).join("") : "";
+    }).join("") || `<div class="muted small">Nessuna categoria con questo nome.</div>`;
+  };
+  holder.innerHTML = `<div class="modal"><div class="sheet catsheet" role="dialog" aria-modal="true" aria-label="Scegli la categoria">
+    <div class="row between"><h2>Categoria</h2><button type="button" class="ghost" data-no="1">Chiudi</button></div>
+    <input id="catq" type="search" placeholder="Cerca" aria-label="Cerca categoria" autocomplete="off">
+    <div class="catlist">${voci("")}</div>
+    ${noNew ? "" : `<button type="button" data-cid="__new">+ Nuova categoria...</button>`}</div></div>`;
+  document.body.appendChild(holder);
+  const q = holder.querySelector("#catq"), lista = holder.querySelector(".catlist");
+  const scegli = id => { holder.remove(); if (id === "__new") openNewCat(tipo === "ent" ? "ent" : "ext", cb); else cb(id); };
+  q.addEventListener("input", () => { lista.innerHTML = voci(q.value); lista.scrollTop = 0; });
+  q.addEventListener("keydown", e => {
+    if (e.key === "Escape") holder.remove();
+    else if (e.key === "Enter" && q.value.trim()) { e.preventDefault(); const b = lista.querySelector("[data-cid]"); if (b) scegli(b.dataset.cid); }
+  });
+  holder.addEventListener("click", e => {
+    if (e.target.dataset.no || e.target.classList.contains("modal")) { holder.remove(); return; }
+    const b = e.target.closest("[data-cid]"); if (b) scegli(b.dataset.cid);
+  });
+  // Sul computer si può scrivere subito; sul telefono la tastiera si apre solo toccando la barra, così l'elenco resta visibile
+  if (window.matchMedia && window.matchMedia("(pointer: fine)").matches) q.focus();
+}
+/* Spesa divisa: una riga per ogni persona che mi deve i soldi, con importo e spunta "ha pagato" */
+function personeHTML(F, pfx, people) {
+  return `<button type="button" data-act="ppdiv">Dividi in parti uguali (me compreso)</button>
+    ${F.pp.map((p, i) => `<div class="prow">
+      <input id="${pfx}pn${i}" list="${pfx}ppl" value="${esc(p.n)}" data-pp="${i}" data-k="n" placeholder="nome" aria-label="Nome persona ${i + 1}" autocomplete="off">
+      <button type="button" class="ghost danger" data-act="ppdel" data-i="${i}" aria-label="Togli persona ${i + 1}">✕</button>
+      <input id="${pfx}pa${i}" class="num" inputmode="decimal" value="${esc(p.a)}" data-pp="${i}" data-k="a" placeholder="quanto mi deve" aria-label="Importo persona ${i + 1}" autocomplete="off">
+      <label class="chk"><input type="checkbox" id="${pfx}po${i}" data-pp="${i}" data-k="ok" ${p.ok ? "checked" : ""}>Ha pagato</label>
+    </div>`).join("")}
+    <datalist id="${pfx}ppl">${people.map(p => `<option value="${esc(p)}">`).join("")}</datalist>
+    <button type="button" class="ghost" data-act="ppadd" style="align-self:flex-start">+ Aggiungi persona</button>
+    <div id="${pfx}ppsum">${personeSum(F)}</div>`;
+}
+function personeSum(F) {
+  const tot = parseNum(F.a) || 0, val = p => parseNum(p.a) || 0;
+  const mia = r2(tot - F.pp.reduce((s, p) => s + val(p), 0)), aperti = r2(F.pp.filter(p => !p.ok).reduce((s, p) => s + val(p), 0));
+  if (mia < 0) return `<div class="small neg">Le quote degli altri superano il totale della spesa di ${eur(-mia)}.</div>`;
+  return `<div class="kv small"><span>La mia quota</span><b>${eur(mia)}</b><span>Ancora da ricevere</span><b>${eur(aperti)}</b><span>Conta nelle mie spese</span><b>${eur(r2(mia + aperti))}</b></div>`;
 }
 function formHTML(F, pfx) {
   const people = [...new Set(allCred().map(c => c.chi))];
@@ -67,7 +108,7 @@ function formHTML(F, pfx) {
     <input id="${pfx}t" autocomplete="off" placeholder="${F.tipo === "ent" ? "es. stipendio, provvigione" : "es. bar pineta, pizza, 30L"}" value="${esc(F.t)}" data-f="t"></label>
   <div id="${pfx}sug"></div>
   <label for="${pfx}c">Categoria
-    <select id="${pfx}c" data-f="c">${catOptions(F.tipo, F.c)}</select></label>
+    <button type="button" id="${pfx}c" class="catbtn" data-act="fcat">${F.c ? esc(catLab(F.c)) : CAT_VUOTA}</button></label>
   <div id="${pfx}hint" class="hint" aria-live="polite">${F.hint || ""}</div>
   ${isCarb ? `<div class="seg" role="group" aria-label="Tipo di carburante"><button type="button" data-act="fft" data-v="benzina" class="${(F.ft || "benzina") === "benzina" ? "on" : ""}">⛽ Benzina</button><button type="button" data-act="fft" data-v="gpl" class="${F.ft === "gpl" ? "on" : ""}">🔵 GPL</button></div>` : ""}
   <div class="grid2">
@@ -80,12 +121,11 @@ function formHTML(F, pfx) {
       ${F.tipo === "spe" ? `
       <label class="chk" for="${pfx}s"><input type="checkbox" id="${pfx}s" data-f="s" ${F.s ? "checked" : ""}>Spesa straordinaria (es. auto, corso): esclusa dal budget del mese</label>
       <label class="chk" for="${pfx}sh"><input type="checkbox" id="${pfx}sh" data-f="sh" ${F.sh ? "checked" : ""}>Spesa divisa con altri</label>
-      ${F.sh ? `<div class="stack" style="padding-left:28px">
-        <label for="${pfx}mia">La mia quota<input id="${pfx}mia" inputmode="decimal" placeholder="0,00" value="${esc(F.mia)}" data-f="mia"></label>
+      ${F.sh ? `<div class="stack">
         <div class="tiny muted">La parte degli altri:</div>
         <label class="chk"><input type="radio" name="${pfx}shT" data-f="shT" value="cred" ${F.shT === "cred" ? "checked" : ""}>Me la devono restituire (credito)</label>
         <label class="chk"><input type="radio" name="${pfx}shT" data-f="shT" value="reg" ${F.shT === "reg" ? "checked" : ""}>L'ho offerta io (va in Cose offerte)</label>
-        ${F.shT === "cred" ? `<label for="${pfx}chi">Chi me li deve<input id="${pfx}chi" list="${pfx}ppl" value="${esc(F.chi)}" data-f="chi" placeholder="nome"></label><datalist id="${pfx}ppl">${people.map(p => `<option value="${esc(p)}">`).join("")}</datalist>` : ""}
+        ${F.shT === "cred" ? personeHTML(F, pfx, people) : `<label for="${pfx}mia">La mia quota<input id="${pfx}mia" inputmode="decimal" placeholder="0,00" value="${esc(F.mia)}" data-f="mia"></label>`}
       </div>` : ""}` : ""}
     </div>
   </details>
@@ -108,19 +148,14 @@ function rerenderForm() {
   if (act) { const el = document.getElementById(act); if (el) { el.focus(); if (el.setSelectionRange && el.type !== "date" && el.value) try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) { } } }
 }
 function formInput(e) {
-  if (!FCTX) return; const el = e.target; const f = el.dataset && el.dataset.f; if (!f) return;
-  const F = FCTX.F;
-  if (el.type === "checkbox") { F[f] = el.checked; if (e.type === "change") rerenderForm(); return; }
+  if (!FCTX) return; const el = e.target; const F = FCTX.F;
+  const somma = () => { const b = document.getElementById(FCTX.pfx + "ppsum"); if (b) b.innerHTML = personeSum(F); };
+  if (el.dataset && el.dataset.pp) { const p = F.pp[+el.dataset.pp]; if (p) { p[el.dataset.k] = el.type === "checkbox" ? el.checked : el.value; somma(); } return; }
+  const f = el.dataset && el.dataset.f; if (!f) return;
+  if (el.type === "checkbox") { F[f] = el.checked; if (f === "sh" && F.sh && !F.pp.length) F.pp = [{ n: "", a: "", ok: false }]; if (e.type === "change") rerenderForm(); return; }
   if (el.type === "radio") { F[f] = el.value; if (e.type === "change") rerenderForm(); return; }
-  if (f === "c") {
-    if (e.type !== "change") return;
-    if (el.value === "__new") { el.value = F.c || ""; openNewCat(F.tipo === "ent" ? "ent" : "ext", id => { F.c = id; F.manual = true; rerenderForm(); }); return; }
-    const was = F.c; F.c = el.value; F.manual = true; F.hint = "";
-    document.getElementById(FCTX.pfx + "hint").textContent = "";
-    if ((was === "carb") !== (F.c === "carb") || (was === "cred") !== (F.c === "cred")) rerenderForm();
-    return;
-  }
   F[f] = el.value;
+  if (f === "a") somma();
   if (f === "t" && e.type === "input") {
     const sug = descSuggestions(F.t, F.tipo);
     const box = document.getElementById(FCTX.pfx + "sug");
@@ -130,7 +165,7 @@ function formInput(e) {
       if (c && c !== F.c) {
         const wasCarb = F.c === "carb"; F.c = c;
         F.hint = "Categoria suggerita dalle tue spese precedenti: controlla e salva";
-        document.getElementById(FCTX.pfx + "c").value = c; document.getElementById(FCTX.pfx + "hint").textContent = F.hint;
+        document.getElementById(FCTX.pfx + "c").textContent = catLab(c); document.getElementById(FCTX.pfx + "hint").textContent = F.hint;
         if (wasCarb !== (c === "carb") || c === "cred") rerenderForm();
       }
       if (c === "carb") { const g = /\bgpl\b/i.test(F.t) ? "gpl" : /benz/i.test(F.t) ? "benzina" : null; if (g && g !== F.ft) { F.ft = g; rerenderForm(); } }
@@ -142,6 +177,14 @@ function formClick(e) {
   if (!FCTX) return; const b = e.target.closest("[data-act]"); if (!b) return; const F = FCTX.F;
   const act = b.dataset.act;
   if (act === "ftipo") { if (F.tipo !== b.dataset.v) { F.tipo = b.dataset.v; F.c = ""; F.manual = false; F.hint = ""; F.s = false; F.sh = false; rerenderForm(); } }
+  else if (act === "fcat") openCatPicker(F.tipo, F.c, false, id => { F.c = id; F.manual = true; F.hint = ""; rerenderForm(); });
+  else if (act === "ppadd") { F.pp.push({ n: "", a: "", ok: false }); rerenderForm(); const el = document.getElementById(FCTX.pfx + "pn" + (F.pp.length - 1)); if (el) el.focus(); }
+  else if (act === "ppdel") { F.pp.splice(+b.dataset.i, 1); rerenderForm(); }
+  else if (act === "ppdiv") {
+    const a = parseNum(F.a); if (!(a > 0)) { toast("Scrivi prima l'importo della spesa"); return; }
+    if (!F.pp.length) { toast("Aggiungi prima le persone"); return; }
+    const q = quotaUguale(a, F.pp.length); F.pp.forEach(p => p.a = q.toFixed(2).replace(".", ",")); rerenderForm();
+  }
   else if (act === "fpick") { F.t = b.dataset.t; F.c = b.dataset.c; F.manual = true; F.hint = ""; if (LIT.test(F.t)) F.l = F.t.match(LIT)[1]; rerenderForm(); const a = document.getElementById(FCTX.pfx + "a"); if (a && !F.a) a.focus(); }
   else if (act === "fft") { const was = F.ft || "benzina"; F.ft = b.dataset.v; const nm = { benzina: "Benzina", gpl: "GPL" }; if (!F.t.trim() || F.t.trim() === nm[was]) F.t = nm[F.ft]; rerenderForm(); }
   else if (act === "fsave") saveForm();
@@ -154,21 +197,32 @@ function saveForm() {
   if (!F.t.trim()) { err.textContent = "Scrivi una breve descrizione."; document.getElementById(pfx + "t").focus(); return; }
   if (!F.c) { err.textContent = "Scegli una categoria."; document.getElementById(pfx + "c").focus(); return; }
   if (!F.d) { err.textContent = "Scegli la data."; return; }
+  // Spesa divisa: controlli prima di toccare il movimento
+  let sh = null;
+  if (F.tipo === "spe" && F.sh) {
+    if (F.shT === "cred") {
+      const pp = F.pp.filter(p => p.n.trim() || String(p.a).trim()).map(p => ({ n: p.n.replace(/[=;]/g, " ").trim(), a: r2(parseNum(p.a)), ok: !!p.ok }));
+      if (!pp.length) { err.textContent = "Aggiungi almeno una persona che ti deve i soldi."; return; }
+      if (pp.some(p => !p.n)) { err.textContent = "Scrivi il nome di chi ti deve i soldi."; return; }
+      const senza = pp.find(p => !(p.a > 0)); if (senza) { err.textContent = "Scrivi quanto ti deve " + senza.n + "."; return; }
+      const mia = r2(r2(a) - pp.reduce((s, p) => s + p.a, 0)); if (mia < 0) { err.textContent = "Le quote degli altri superano il totale della spesa."; return; }
+      sh = { mia, tipo: "cred", chi: pp.length === 1 ? pp[0].n : "", ok: pp.every(p => p.ok) }; if (pp.length > 1) sh.pp = pp;
+    } else {
+      const mia = parseNum(F.mia); if (!(mia >= 0) || mia > a) { err.textContent = "La tua quota deve essere tra 0 e l'importo totale."; return; }
+      sh = { mia: r2(mia), tipo: "reg", chi: "", ok: false };
+    }
+  }
+  if (F.c === "cred" && !sh && !F.chi.trim()) { err.textContent = "Scrivi il nome di chi ti deve i soldi."; return; }
   const m = F.id ? S.movs.find(x => x.id === F.id) : { id: uid() };
   m.a = r2(a); m.t = canonDesc(F.t.trim(), F.c) || F.t.trim(); m.c = F.c; m.d = F.d;
   delete m.dv; // salvato dall'app = verificato
-  if (m.o === "investimento") m.o = "app"; // investimento automatico corretto a mano: l'app non lo cambia più
+  if (m.o === "investimento") m.o = "app"; // vecchio investimento automatico corretto a mano: diventa un movimento normale
   if (F.n.trim()) m.n = F.n.trim(); else delete m.n;
   if (F.tipo === "spe" && F.s) m.s = 1; else delete m.s;
   const l = parseNum(F.l); if (F.c === "carb" && l > 0) m.l = r2(l); else delete m.l;
   if (F.c === "carb") m.ft = F.ft || (/gpl/i.test(F.t) ? "gpl" : "benzina"); else delete m.ft;
-  if (F.tipo === "spe" && F.sh) {
-    const mia = parseNum(F.mia);
-    if (!(mia >= 0) || mia > a) { err.textContent = "La tua quota deve essere tra 0 e l'importo totale."; return; }
-    if (F.shT === "cred" && !F.chi.trim()) { err.textContent = "Scrivi il nome di chi ti deve i soldi."; return; }
-    m.sh = { mia: r2(mia), tipo: F.shT, chi: F.shT === "cred" ? F.chi.trim() : "", ok: m.sh ? !!m.sh.ok : false };
-  } else delete m.sh;
-  if (F.c === "cred" && !F.sh) { if (!F.chi.trim()) { err.textContent = "Scrivi il nome di chi ti deve i soldi."; return; } m.chi = F.chi.trim(); } else delete m.chi;
+  if (sh) m.sh = sh; else delete m.sh;
+  if (F.c === "cred" && !sh) m.chi = F.chi.trim(); else delete m.chi;
   if (!F.id) S.movs.push(m);
   sortMovs(); persist();
   toast(F.id ? "Modifiche salvate" : (F.tipo === "ent" ? "Entrata salvata" : "Spesa salvata"));
@@ -224,6 +278,7 @@ function itemHTML(m) {
   if (m.r) badges.push(`<span class="badge">ricorrente</span>`);
   if (m.sh) badges.push(`<span class="badge">divisa, mia ${eur(m.sh.mia)}</span>`);
   if ((m.sh && m.sh.tipo === "cred" && m.sh.ok) || (!m.sh && m.c === "cred" && m.ok)) badges.push(`<span class="badge">credito saldato</span>`);
+  else if (persone(m).length > 1) badges.push(`<span class="badge">${persone(m).filter(p => p.ok).length} su ${persone(m).length} hanno pagato</span>`);
   if (m.dv) badges.push(`<span class="badge warn">da verificare</span>`);
   if (m.c === "carb") badges.push(`<span class="badge">${m.ft === "gpl" ? "GPL" : "Benzina"}${m.l ? " " + String(m.l).replace(".", ",") + " L" : ""}</span>`);
   else if (m.l) badges.push(`<span class="badge">${String(m.l).replace(".", ",")} L</span>`);
@@ -321,11 +376,12 @@ function monthPicker() {
 /* ===== Tabella generale (mese o anno) =====
    cols: elenco di riepiloghi (un mese, oppure 12 mesi + totale + media).
    Le spunte decidono se straordinarie e investimenti entrano nel risultato. */
-function tableToggles(lt) {
-  return `<div class="row" style="gap:6px 16px">${legBtn(lt)}<label class="chk" for="tS"><input type="checkbox" id="tS" data-act="tS" ${UI.tS ? "checked" : ""}>Conta le spese straordinarie</label><label class="chk" for="tI"><input type="checkbox" id="tI" data-act="tI" ${UI.tI ? "checked" : ""}>Conta gli investimenti</label></div>`;
+function tableToggles(lt, anno) {
+  return `<div class="row" style="gap:6px 16px">${legBtn(lt)}${anno ? "" : `<label class="chk" for="tS"><input type="checkbox" id="tS" data-act="tS" ${UI.tS ? "checked" : ""}>Conta le spese straordinarie</label>`}<label class="chk" for="tI"><input type="checkbox" id="tI" data-act="tI" ${UI.tI ? "checked" : ""}>Togli anche gli investiti</label></div>`;
 }
 function genTable(cols, opt) {
-  const lordo = LORDO(), tp = taxP();
+  // Nell'anno si vedono sempre entrate lorde, tasse e nette, e le straordinarie seguono la spunta in cima alla pagina
+  const lordo = opt.anno || LORDO(), conS = opt.anno ? UI.inclS : UI.tS;
   const yearMode = cols.length > 1; const div = opt.div || [];
   const v = (i, x) => div[i] ? x / div[i] : x;
   const objCol = !yearMode && opt.obj;
@@ -336,9 +392,9 @@ function genTable(cols, opt) {
   const oc = x => objCol ? `<td class="n">${x || ""}</td>` : "";
   const any = vals => vals.some(x => Math.abs(x) > 0.004);
   const parts = [lordo ? "entrate lorde meno imposte accantonate" : "entrate nette", "meno spese necessarie, extra e senza categoria"];
-  if (UI.tS) parts.push("meno spese straordinarie"); if (UI.tI) parts.push("meno investimenti");
+  if (conS) parts.push("meno spese straordinarie"); if (UI.tI) parts.push("meno investiti");
   const legT = `Risultato = ${parts.join(", ")}. Tocca un gruppo per aprire o chiudere le categorie, tocca una categoria per vedere le spese. Le spese "Non conteggiato" sono escluse.`;
-  let h = tableToggles(legT) + `<div class="tblwrap"><table><thead><tr><th class="sticky">Voce</th>${head}</tr></thead><tbody>`;
+  let h = tableToggles(legT, opt.anno) + `<div class="tblwrap"><table><thead><tr><th class="sticky">Voce</th>${head}</tr></thead><tbody>`;
   const grpRow = (id, label, cls, vals, extra) => `<tr class="g grp ${cls} ${UI.open[id] ? "open" : ""}" data-act="tog" data-g="${id}"><td class="sticky">${esc(label)}</td>${cell(vals)}${oc(extra)}</tr>`;
   const catRow = (c, vals, objV) => `<tr class="sub click" data-act="catdet" data-c="${c}" data-y="${opt.y}" data-mo="${dmo}"><td class="sticky">${esc(catLab(c))}</td>${cell(vals)}${oc(objV ? eur0(objV) : "")}</tr>`;
   const sumObj = gs => eur0(S.cats.filter(c => gs.includes(c.g)).reduce((s, c) => s + (S.obj[c.id] || 0), 0));
@@ -354,7 +410,7 @@ function genTable(cols, opt) {
   if (any(ncV)) { ncV.forEach((x, i) => totSp[i] += x); h += `<tr class="g click" data-act="catdet" data-c="__nc" data-y="${opt.y}" data-mo="${dmo}"><td class="sticky">❓ Senza categoria</td>${cell(ncV)}${oc("")}</tr>`; }
   h += `<tr class="g tot"><td class="sticky">Totale spese necessarie + extra</td>${cell(totSp)}${oc(sumObj(["nec", "ext"]))}</tr>`;
   // straordinarie
-  if (UI.tS) {
+  if (conS) {
     const strV = cols.map((A, i) => v(i, A.straord));
     h += grpRow("str", "Spese straordinarie", "gstr", strV);
     if (UI.open.str) S.cats.filter(c => c.g === "nec" || c.g === "ext").concat([{ id: "__nc" }]).forEach(c => { const cv = cols.map((A, i) => v(i, A.catS[c.id] || 0)); if (any(cv)) h += catRow(c.id, cv, 0).replace('data-act="catdet"', 'data-act="catdet" data-s="1"'); });
@@ -362,8 +418,10 @@ function genTable(cols, opt) {
   // investimenti
   if (UI.tI) {
     const invV = cols.map((A, i) => v(i, A.inv));
-    h += grpRow("inv", "Investimenti (liquidità messa da parte)", "ginv", invV);
+    h += grpRow("inv", "Investiti (PAC, oro e altro)", "ginv", invV);
     if (UI.open.inv) catsOf("inv").forEach(c => { const cv = cols.map((A, i) => v(i, A.cat[c.id] || 0)); if (any(cv)) h += catRow(c.id, cv, 0); });
+    const liqV = cols.map((A, i) => v(i, quotaInvestimenti(A) - A.inv));
+    if (any(liqV)) h += `<tr class="sub info"><td class="sticky">💧 Liquidità da investire (informativo, non è una spesa)</td>${cell(liqV)}${oc("")}</tr>`;
   }
   // imposte (solo con lordo)
   if (lordo) {
@@ -378,14 +436,15 @@ function genTable(cols, opt) {
   const creV = cols.map((A, i) => v(i, A.cre));
   if (any(creV)) h += `<tr class="sub info click" data-act="catdet" data-c="cred" data-y="${opt.y}" data-mo="${dmo}"><td class="sticky">🤝 Crediti verso altri (informativo)</td>${cell(creV)}${oc("")}</tr>`;
   // entrate
-  const k = lordo ? 1 : (1 - tp);
+
   // Entrate nette: le entrate tassate perdono la percentuale delle imposte, le altre restano intere
   const netCat = (A, c) => A.months ? A.months.reduce((s, M) => s + netCat(M, c), 0) : (A.cat[c] || 0) * (lordo || !isTassata(c) ? 1 : 1 - taxP(A.y, A.mo));
   const entV = cols.map((A, i) => v(i, lordo ? A.ent : A.ent - A.taxAcc));
   h += grpRow("ent", lordo ? "Entrate lorde" : "Entrate nette (tolte le imposte sulle entrate tassate)", "gent", entV);
   if (UI.open.ent) catsOf("ent").forEach(c => { const cv = cols.map((A, i) => v(i, netCat(A, c.id))); if (any(cv)) h += catRow(c.id, cv, 0); });
   // risultato
-  const res = cols.map((A, i) => v(i, resultOf(A)));
+  if (opt.anno) h += `<tr class="g gent"><td class="sticky">Entrate nette (lorde − tasse)</td>${cell(cols.map((A, i) => v(i, A.ent - A.taxAcc)))}${oc("")}</tr>`;
+  const res = cols.map((A, i) => v(i, resultOf(A, conS)));
   h += `<tr class="gres"><td class="sticky">Risultato: profitto o perdita</td>${res.map(x => `<td class="n ${sgn(x)}">${fmt(x)}</td>`).join("")}${oc("")}</tr>`;
   h += `</tbody></table></div>`;
   return h;
@@ -448,65 +507,95 @@ function pagellaHTML(y, mo) {
 
 /* ===== Vista: Anno ===== */
 function viewAnno() {
-  const y = UI.y, inclS = UI.inclS, lordo = LORDO(), tp = taxP(); const Y = yearAgg(y); const B = budgetYear(y);
+  const y = UI.y, Y = yearAgg(y), sez = UI.annoSez;
+  return `
+  <section class="card"><div class="row between"><button data-act="yprev" aria-label="Anno precedente">‹</button><h2>${y}</h2><button data-act="ynext" aria-label="Anno successivo">›</button></div></section>
+  <div class="seg" role="group" aria-label="Sezione">
+    <button type="button" data-act="annosez" data-v="sin" class="${sez === "sin" ? "on" : ""}">Sintesi anno</button>
+    <button type="button" data-act="annosez" data-v="ana" class="${sez === "ana" ? "on" : ""}">Analisi spese</button>
+  </div>
+  <label class="chk card" style="flex-direction:row" for="inclS"><input type="checkbox" id="inclS" data-act="inclS" ${UI.inclS ? "checked" : ""}>Includi le spese straordinarie${Y.straord ? ` (${eur0(Y.straord)})` : ""}</label>
+  ${sez === "sin" ? annoSintesi(y) : annoAnalisi(y)}`;
+}
+
+/* Sezione "Sintesi anno": dalle entrate lorde a quanto resta */
+function annoSintesi(y) {
+  const conS = UI.inclS, D = sintesiAnno(y, conS), Y = D.Y;
+  const r = (nome, v, cls, col) => `<div class="${cls || ""}"><span>${nome}</span><b class="${col || ""}">${v === "" ? "" : eur0(v)}</b></div>`;
+  const tas = D.tasso == null ? "-" : D.tasso.toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "%";
+  return `<section class="card"><h2>Sintesi ${y} ${legBtn(`<b>Tasse da versare</b>: la percentuale del conto imposte, sulle sole entrate tassate.<br><b>Quota investimenti</b>: quanto lo smistamento manda ai conti segnati "Invest.".<br><b>Investiti</b>: i movimenti delle categorie di investimento (PAC, oro e altro).<br><b>Liquidità da investire</b>: quota investimenti − investiti. Non è una spesa.<br><b>Profitto o perdita</b>: entrate nette − spese${conS ? " − straordinarie" : ""}.<br><b>Quota risparmi</b>: profitto − quota investimenti. È quello che ti è rimasto davvero: può essere diverso dalla quota che lo smistamento manda al conto risparmi.`)}</h2>
+    <div class="sint">
+      ${r("Entrate lorde", D.lorde, "", "pos")}
+      ${r("Tasse da versare", D.tasse)}
+      ${r("Entrate nette", D.nette, "tot", "pos")}
+      ${r("Quota investimenti", D.quotaInv)}
+      ${r("Investiti (PAC, oro e altro)", D.investiti, "sub")}
+      ${r("Liquidità da investire", D.liquidita, "sub", D.liquidita < -0.004 ? "neg" : "")}
+      ${r("Spese (necessarie + extra)", Y.spese)}
+      ${r("Necessarie", Y.nec, "sub")}
+      ${r("Extra", Y.ext, "sub")}
+      ${Y.nc ? r("Senza categoria", Y.nc, "sub") : ""}
+      ${r("Spese straordinarie", conS ? Y.straord : "")}
+      ${r("Profitto o perdita", D.profitto, "tot", sgn(D.profitto))}
+      ${r("Quota risparmi", D.risparmi, "tot", sgn(D.risparmi))}
+    </div></section>
+  <section class="card"><h2>Medie mensili ${legBtn(`Totali dell'anno divisi per i mesi con almeno un movimento (${D.n}). Il mese in corso conta come mese intero: finché non è finito le medie sono provvisorie.`)}</h2>
+    <div class="sint">
+      ${r("Entrate nette", D.mEnt)}
+      ${r("Spese" + (conS ? " (straordinarie comprese)" : ""), D.mSpese)}
+      ${r("Investimenti (quota)", D.mInv)}
+      ${r("di cui investiti", D.mInvestiti, "sub")}
+      ${r("Risparmi", D.mRisp, "", sgn(D.mRisp))}
+    </div></section>
+  <section class="card"><div class="row between"><h2>Tasso di risparmio ${legBtn(`1 − (media spese / media entrate nette). È la parte delle entrate nette che non spendi: comprende sia gli investimenti sia i risparmi.`)}</h2><span class="big ${sgn(D.tasso)}">${tas}</span></div></section>`;
+}
+
+/* Sezione "Analisi spese": grafico, categorie, tabelle e budget */
+function annoAnalisi(y) {
+  const inclS = UI.inclS, tp = taxP(), Y = yearAgg(y), B = budgetYear(y);
   const now = new Date(); const curY = y === now.getFullYear();
   const passed = curY ? (now.getMonth() + now.getDate() / daysIn(y, now.getMonth() + 1)) / 12 * 100 : null;
-  const rows = S.cats.filter(c => c.g === "nec" || c.g === "ext").map(c => ({ c, v: catAmt(Y, c.id, inclS), o: (S.obj[c.id] || 0) * 12 })).filter(r => r.v > 0 || r.o > 0);
-  rows.sort((a, b) => (b.o ? b.v / b.o : 9) - (a.o ? a.v / a.o : 9));
-  const objH = rows.map(r => objRow(r.c, r.v, r.o, passed, y, "")).join("");
   const totO = S.cats.filter(c => c.g === "nec" || c.g === "ext").reduce((s, c) => s + (S.obj[c.id] || 0), 0) * 12;
   const totV = Y.spese + (inclS ? Y.straord : 0); const pT = totO ? totV / totO * 100 : 0;
   const proie = curY && passed > 0 ? totV / (passed / 100) : null;
-  const entShow = lordo ? Y.ent : Y.ent - Y.taxAcc;
-  const ris = resultOf(Y);
-  const fondo = taxFund(y);
   return `
-  <section class="card"><div class="row between"><button data-act="yprev" aria-label="Anno precedente">‹</button><h2>${y}</h2><button data-act="ynext" aria-label="Anno successivo">›</button></div></section>
-  <div class="seg" role="group" aria-label="Entrate lorde o nette">
-    <button type="button" data-act="annolordo" data-v="SI" class="${lordo ? "on" : ""}">Entrate lorde</button>
-    <button type="button" data-act="annolordo" data-v="NO" class="${!lordo ? "on" : ""}">Entrate nette</button>
-  </div>
-  <div class="tiles">
-    <div class="tile"><span>${lordo ? "Entrate lorde" : "Entrate nette"}</span><b class="pos">${eur0(entShow)}</b>${Y.ent - Y.entTax > 0.004 ? `<span class="det">Tassate ${eur0(lordo ? Y.entTax : Y.entTax - Y.taxAcc)}</span><span class="det">Non tassate ${eur0(Y.ent - Y.entTax)}</span>` : ""}</div>
-    <div class="tile"><span>Spese necessarie + extra</span><b>${eur0(Y.spese)}</b>
-      <span class="det">Necessarie ${eur0(Y.nec)}</span><span class="det">Extra ${eur0(Y.ext)}</span>${Y.nc ? `<span class="det">Senza categoria ${eur0(Y.nc)}</span>` : ""}</div>
-    <div class="tile"><span>Straordinarie</span><b>${eur0(Y.straord)}</b></div>
-    <div class="tile"><span>Investimenti (liquidità messa da parte)</span><b>${eur0(Y.inv)}</b></div>
-    ${lordo ? `<div class="tile"><span>Imposte accantonate (sulle entrate tassate)</span><b>${eur0(Y.taxAcc)}</b></div>
-    <div class="tile"><span>Imposte già pagate nell'anno</span><b>${eur0(Y.tax)}</b><span class="det">Pagate con i soldi accantonati: non si tolgono di nuovo dal risultato</span></div>` : ""}
-    <div class="tile"><span>Profitto o perdita dell'anno</span><b class="${sgn(ris)}">${eur0(ris)}</b>
-      <label class="chk det" for="pS"><input type="checkbox" id="pS" data-act="tS" ${UI.tS ? "checked" : ""}>Togli le straordinarie</label>
-      <label class="chk det" for="pI"><input type="checkbox" id="pI" data-act="tI" ${UI.tI ? "checked" : ""}>Togli gli investimenti</label>
-      <span class="det">${lordo ? "Entrate lorde − imposte accantonate" : "Entrate nette"} − spese${UI.tS ? " − straordinarie" : ""}${UI.tI ? " − investimenti" : ""}</span></div>
-  </div>
-  <label class="chk card" style="flex-direction:row" for="inclS"><input type="checkbox" id="inclS" data-act="inclS" ${inclS ? "checked" : ""}>Includi le spese straordinarie in obiettivi e grafici</label>
-  <section class="card"><h2>Entrate e spese mese per mese ${legBtn(`Entrate nette = lorde meno il ${Math.round(tp * 100)}% accantonato per imposte sulle sole entrate tassate (stipendio fisso ed extra lavoro tassato). Quota spese prevista = soldi destinati alle spese di ogni mese, senza i mesi precedenti: se le barre gialle e rosse la superano, quel mese hai sforato.`)}</h2>
+  <section class="card"><h2>Entrate e spese mese per mese ${legBtn(`Tocca un mese del grafico per vedere i dettagli. Entrate nette = lorde meno il ${Math.round(tp * 100)}% accantonato per imposte sulle sole entrate tassate (stipendio fisso ed extra lavoro tassato). Quota spese prevista = soldi destinati alle spese di ogni mese, senza i mesi precedenti: se le barre gialle e rosse la superano, quel mese hai sforato.`)}</h2>
     <div class="row" style="gap:6px 16px">
       <label class="chk" for="lineL"><input type="checkbox" id="lineL" data-act="lineL" ${UI.lineL ? "checked" : ""}>Entrate lorde</label>
       <label class="chk" for="lineN"><input type="checkbox" id="lineN" data-act="lineN" ${UI.lineN ? "checked" : ""}>Entrate nette</label>
       <label class="chk" for="lineQ"><input type="checkbox" id="lineQ" data-act="lineQ" ${UI.lineQ ? "checked" : ""}>Quota spese prevista</label>
-      <label class="chk" for="showInv"><input type="checkbox" id="showInv" data-act="showInv" ${UI.showInv ? "checked" : ""}>Investimenti</label>
+      <label class="chk" for="showInv"><input type="checkbox" id="showInv" data-act="showInv" ${UI.showInv ? "checked" : ""}>Investiti</label>
     </div>
     <div class="chart tall"><canvas id="chYear" aria-label="Entrate e spese per mese"></canvas></div>
+    <div id="chDet" class="chdet" aria-live="polite" hidden></div>
     </section>
   <section class="card"><h2>Dove sono finiti i soldi e obiettivi ${legBtn(`Barra = quanto hai speso nell'anno e quota sul totale delle spese. A destra = quanto hai usato dell'obiettivo annuo (mensile per 12), con i colori verde, giallo, arancione, rosso e nero${passed != null ? "; la linea indica la parte di anno già trascorsa" : ""}. Tocca una categoria per vedere le spese.`)}</h2>
     <div class="objrow" style="cursor:default">
-      <div class="hd"><b>Totale spese necessarie + extra</b>${totO ? pillHTML(pT) : ""}</div>
+      <div class="hd"><b>Totale spese necessarie + extra${inclS ? " + straordinarie" : ""}</b>${totO ? pillHTML(pT) : ""}</div>
       ${totO ? barHTML(pT, passed) : ""}
       <div class="nums"><span>Spesi <b>${eur0(totV)}</b></span><span>Obiettivo annuo <b>${eur0(totO)}</b></span></div>
       ${proie ? `<div class="small muted">Di questo passo a fine anno arrivi a circa <b>${eur0(proie)}</b>, ${proie <= totO ? "dentro l'obiettivo di " + eur0(totO - proie) : "oltre l'obiettivo di " + eur0(proie - totO)}.</div>` : ""}
     </div>
     <div class="stack" style="gap:0">${mergedRows(Y, y, inclS, passed, totV)}</div>
     </section>
-  <section class="card"><h2>Budget mese per mese ${legBtn(`La barra confronta le spese necessarie, extra e senza categoria dell'anno con la somma delle quote di stipendio ed entrate extra destinate alle spese di ogni mese (senza riporto iniziale). La linea indica dove dovresti essere oggi. Colori: verde sotto il ritmo, giallo in linea, arancione al limite, rosso sopra, nero oltre il 120% del ritmo.`)}</h2>
+  <section class="card"><h2>Tabella generale</h2>${genTable(Y.months.concat([Y, Y]), { y, anno: true, div: Array(12).fill(0).concat([0, Y.nMesi]) })}</section>
+  ${invRisparmiHTML(y)}
+  <section class="card"><h2>Budget mese per mese ${legBtn(`La barra confronta le spese necessarie, extra e senza categoria dell'anno con la somma delle quote di stipendio ed entrate extra destinate alle spese di ogni mese (senza riporto iniziale). Le spese straordinarie non entrano mai nel budget. La linea indica dove dovresti essere oggi. Colori: verde sotto il ritmo, giallo in linea, arancione al limite, rosso sopra, nero oltre il 120% del ritmo.`)}</h2>
     ${yearQuotaHTML(y, false)}
     <div class="tblwrap"><table><thead><tr><th>Mese</th><th class="n">Quota spese del mese</th><th class="n">Bilancio mesi precedenti</th><th class="n">Bilancio compreso mese corrente</th><th class="n">Spese del mese</th><th class="n">Bilancio fine mese<br><span class="tiny">(− = preso in prestito)</span></th><th class="n">${esc(nomeAvanzi())} prevista</th></tr></thead><tbody>
     ${B.map((b, i) => b ? `<tr><td>${MESI[i]}</td><td class="n">${eur(b.mese)}</td><td class="n ${sgn(b.rip)}">${eur(b.rip)}</td><td class="n ${sgn(b.disp)}">${eur(b.disp)}</td><td class="n">${eur(b.spese)}</td><td class="n ${sgn(b.saldo)}">${eur(b.saldo)}</td><td class="n ${sgn(b.prep)}">${eur(b.prep)}</td></tr>` : "").join("")}
-  </tbody></table></div></section>
-  ${lordo ? `<section class="card"><div class="row between"><h2>Imposte e contributi</h2><button class="ghost" data-act="sub2" data-v="tax">Dettaglio</button></div>
-    <div class="kv"><span>Già accantonato a inizio anno</span><b>${eur0(taxIni(y))}</b><span>Accantonato nell'anno</span><b>${eur0(fondo.acc)}</b><span>Versato nell'anno</span><b>${eur0(fondo.vers)}</b><span>Fondo imposte oggi</span><b>${eur0(fondo.saldo)}</b></div></section>` : ""}
-  ${invRisparmiHTML(y)}
-  <section class="card"><h2>Tabella generale</h2>${genTable(Y.months.concat([Y, Y]), { y, div: Array(12).fill(0).concat([0, Y.nMesi]) })}</section>`;
+  </tbody></table></div></section>`;
+}
+
+/* Riquadro con i dettagli del mese toccato nel grafico (null o stesso mese = chiudi) */
+function dettaglioMese(i) {
+  const box = document.getElementById("chDet"); if (!box) return;
+  if (i == null || (!box.hidden && box.dataset.i === String(i))) { box.hidden = true; box.innerHTML = ""; return; }
+  const A = monthAgg(UI.y, i + 1), b = budgetYear(UI.y)[i], ris = resultOf(A, UI.inclS, false);
+  const r = (l, v, cls) => `<span>${l}</span><b class="${cls || ""}">${eur(v)}</b>`;
+  box.dataset.i = i; box.hidden = false;
+  box.innerHTML = `<div class="row between"><h3>${MESI[i]} ${UI.y}</h3><button type="button" class="ghost chiudi" data-act="chx" aria-label="Chiudi i dettagli">✕</button></div>
+    <div class="kv small">${r("Entrate lorde", A.ent)}${r("Entrate nette", A.ent - A.taxAcc)}${b ? r("Quota spese prevista", b.mese) : ""}${r("Spese necessarie", A.nec)}${r("Spese extra", A.ext + A.nc)}${UI.inclS ? r("Spese straordinarie", A.straord) : ""}${r("Investiti", A.inv)}${r("Profitto o perdita", ris, sgn(ris))}</div>`;
 }
 
 /* Grafico a barre delle spese per categoria, con a destra il consumo dell'obiettivo annuo */
@@ -562,7 +651,7 @@ function openCatDetail(c, y, mo, onlyS) {
 function viewAltro() {
   const s = UI.altro;
   if (!s) return annoHTML() + `<div class="menu">
-    ${[["obj", "Obiettivi di spesa", "Tetto mensile per categoria"], ["smist", "Smistamento", "Percentuali sui conti"], ["ric", "Spese ricorrenti", "Abbonamenti, assicurazioni"], ["tax", "Imposte e contributi", "Accantonamenti e versamenti"], ["pat", "Patrimonio", "Inizio e fine anno, indici"], ["cred", "Crediti e debiti", "Chi ti deve e chi devi"], ["carb", "Carburante", "Prezzo al litro, km al litro"], ["cat", "Categorie", "Aggiungi, rinomina, colori"], ["dati", "Impostazioni e dati", "Lordo o netto, collegamento"], ["note", "Note", noteLista().filter(n => !n.fatta).length ? noteLista().filter(n => !n.fatta).length + " da fare · appunti e modifiche" : "Appunti e modifiche da chiedere"]].map(x => `<button data-act="sub" data-v="${x[0]}"><b>${x[1]}</b><span>${x[2]}</span></button>`).join("")}
+    ${[["obj", "Obiettivi di spesa", "Tetto mensile per categoria"], ["smist", "Smistamento", "Percentuali sui conti"], ["ric", "Spese ricorrenti e PAC", "Abbonamenti, piani di accumulo"], ["tax", "Imposte e contributi", "Accantonamenti e versamenti"], ["pat", "Patrimonio", "Inizio e fine anno, indici"], ["cred", "Crediti e debiti", "Chi ti deve e chi devi"], ["carb", "Carburante", "Prezzo al litro, km al litro"], ["cat", "Categorie", "Aggiungi, rinomina, colori"], ["dati", "Impostazioni e dati", "Lordo o netto, collegamento"], ["note", "Note", noteLista().filter(n => !n.fatta).length ? noteLista().filter(n => !n.fatta).length + " da fare · appunti e modifiche" : "Appunti e modifiche da chiedere"]].map(x => `<button data-act="sub" data-v="${x[0]}"><b>${x[1]}</b><span>${x[2]}</span></button>`).join("")}
   </div><div class="tiny muted" style="text-align:center">Versione dell&#39;app: ${VERSIONE_APP}</div>`;
   const back = `<button class="ghost" data-act="sub" data-v="" style="align-self:flex-start">‹ Altro</button>`;
   return back + ({ obj: subObj, smist: subSmist, ric: subRic, tax: subTax, pat: subPat, cred: subCred, carb: subCarb, cat: subCat, dati: subDati, note: subNote }[s])();
@@ -619,11 +708,7 @@ function subSmist() {
     ${S.acc.map(a => `<tr><td><input value="${esc(a.n)}" data-acc="${a.id}" data-k="n" aria-label="Nome conto" style="min-width:150px"></td><td class="n"><input style="width:70px;text-align:right" inputmode="decimal" value="${pv(a).p}" data-acc="${a.id}" data-k="p" aria-label="Percentuale" ${dis}></td><td class="n"><input style="width:84px;text-align:right" inputmode="decimal" value="${pv(a).fix || 0}" data-acc="${a.id}" data-k="fix" aria-label="Correzione fissa" ${dis}></td><td><input type="radio" name="spacc" data-acc="${a.id}" data-k="spesa" ${a.spesa ? "checked" : ""} aria-label="Conto per le spese"></td><td><input type="radio" name="taxacc" data-acc="${a.id}" data-k="tasse" ${a.tasse ? "checked" : ""} aria-label="Conto per le imposte"></td><td><input type="checkbox" data-flag="conti_investimento" data-id="${a.id}" ${isInvestimento(a.id) ? "checked" : ""} aria-label="Conto di investimento"></td><td><input type="checkbox" data-flag="conti_risparmio" data-id="${a.id}" ${isRisparmio(a.id) ? "checked" : ""} aria-label="Conto di risparmio"></td><td><button class="ghost danger" data-act="accdel" data-id="${a.id}" aria-label="Elimina conto">Elimina</button></td></tr>`).join("")}
     </tbody></table></div>
     <div class="row between"><b class="${sum === 100 ? "pos" : "neg"}">Totale ${String(sum).replace(".", ",")}%</b><button data-act="accadd">+ Aggiungi conto</button></div>
-    ${contiCon("conti_investimento").length ? `<div class="stack" style="gap:6px"><b class="small">Investimenti automatici</b>
-      <div class="small muted">Ogni mese, quando arriva lo stipendio, l'app inserisce da sola un movimento in "Mercati finanziari" per ogni conto di investimento, con l'importo dello smistamento e la data dello stipendio. Se lo correggi a mano o lo elimini, l'app non lo tocca più.</div>
-      <label for="invDal">Dal mese<input id="invDal" type="month" value="${esc(S.imp.investimenti_auto_dal || "")}" data-k="invDal"></label>
-      ${contiCon("conti_investimento").filter(id => S.acc.some(a => a.id === id)).map(id => `<label>Descrizione dei movimenti di ${esc(S.acc.find(a => a.id === id).n)}<input value="${esc(descInvestimento(id))}" data-invdesc="${id}"></label>`).join("")}
-    </div>` : ""}
+    ${contiCon("conti_investimento").length ? `<div class="small muted"><b>Quota investimenti:</b> è quanto va ogni mese sui conti segnati "Invest.". Gli investimenti veri (PAC, oro) li inserisci tu, anche in automatico da Altro, Spese ricorrenti e PAC. La differenza è la "liquidità da investire", che non conta come spesa.</div>` : ""}
     <label for="ripIni">Bilancio di partenza di gennaio ${UI.y} (ogni anno riparte da qui; di solito 0)<input id="ripIni" inputmode="decimal" value="${ripAnno(UI.y)}" data-k="ripIni"></label>
     <label for="nomeAv">Dove sposti a fine mese quello che avanza sul conto spese<input id="nomeAv" value="${esc(nomeAvanzi())}" data-k="nomeAv" placeholder="es. Prepagata"></label>
     <label for="prepIni">Saldo di ${esc(nomeAvanzi())} a inizio ${UI.y} (non cambia il budget: serve a calcolare il saldo previsto)<input id="prepIni" inputmode="decimal" value="${prepIni(UI.y)}" data-k="prepIni"></label>
@@ -680,26 +765,31 @@ function openNota(id) {
   });
 }
 
-/* ===== Anno: investimenti e risparmi (separati dalle spese) ===== */
+/* ===== Anno: investimenti e risparmi (separati dalle spese) =====
+   Totale investimenti = investiti + liquidità da investire. Si apre con un tocco per vedere il dettaglio. */
 function invRisparmiHTML(y) {
   const now = new Date(); const ultimo = y < now.getFullYear() ? 12 : y > now.getFullYear() ? 0 : now.getMonth() + 1;
   const mesi = Array.from({ length: 12 }, (_, i) => i + 1);
   const Y = yearAgg(y); const inv = catsOf("inv").filter(c => Y.cat[c.id]);
   const risp = contiCon("conti_risparmio").map(id => S.acc.find(a => a.id === id)).filter(Boolean);
-  const valInv = mesi.map(mo => monthAgg(y, mo).inv);
+  const valInv = Y.months.map(A => A.inv), valQuota = Y.months.map(A => quotaInvestimenti(A));
+  const valLiq = valQuota.map((q, i) => q - valInv[i]);
   const valRisp = risp.map(a => mesi.map(mo => mo <= ultimo ? quotaConto(y, mo, a.id) : 0));
   const totRisp = mesi.map((_, i) => valRisp.reduce((s, r) => s + r[i], 0));
-  const tot = mesi.map((_, i) => valInv[i] + totRisp[i]);
+  const tot = mesi.map((_, i) => valQuota[i] + totRisp[i]);
   let cum = 0; const prog = tot.map((x, i) => i < ultimo ? (cum += x) : null);
   const cel = (v, b) => `<td class="n">${b ? "<b>" : ""}${v == null ? "" : Math.abs(v) > 0.004 ? eur0(v) : ""}${b ? "</b>" : ""}</td>`;
-  const riga = (nome, vals, cls, b, totale) => `<tr class="${cls || ""}"><td class="sticky">${nome}</td>${vals.map(v => cel(v, b)).join("")}${cel(totale === undefined ? vals.reduce((s, v) => s + (v || 0), 0) : totale, true)}</tr>`;
-  if (!inv.length && !risp.length) return "";
-  return `<section class="card"><h2>Investimenti e risparmi ${legBtn(`Soldi messi da parte, separati dalle spese: gli investimenti (movimenti delle categorie di investimento) e i risparmi (quanto lo smistamento manda ai conti segnati come "Risparmi" in Altro, Smistamento). Non entrano nelle spese, ma fanno crescere la tua liquidità e il patrimonio.`)}</h2>
+  const riga = (nome, vals, cls, b, totale, attr) => `<tr class="${cls || ""}" ${attr || ""}><td class="sticky">${nome}</td>${vals.map(v => cel(v, b)).join("")}${cel(totale === undefined ? vals.reduce((s, v) => s + (v || 0), 0) : totale, true)}</tr>`;
+  // Riga con il dettaglio a scomparsa
+  const gruppo = (id, nome, vals, cls) => riga(nome, vals, `g grp ${cls} ${UI.open[id] ? "open" : ""}`, true, undefined, `data-act="tog" data-g="${id}"`);
+  const breve = a => esc(a.n.replace(/\s*\(.*?\)\s*/g, " ").trim() || a.n);
+  if (!valQuota.some(v => v) && !inv.length && !risp.length) return "";
+  const nomeRisp = `Tot Risparmi (${risp.map(breve).join(", ")})`;
+  return `<section class="card"><h2>Investimenti e risparmi ${legBtn(`Soldi messi da parte, separati dalle spese. Totale investimenti = quota che lo smistamento manda ai conti segnati "Invest.": una parte è già investita (PAC, oro e altro), il resto è liquidità da investire. Risparmi = quota che lo smistamento manda ai conti segnati "Risparmi". Tocca "Totale investimenti" per aprire o chiudere il dettaglio.`)}</h2>
     <div class="tblwrap"><table><thead><tr><th class="sticky">Voce</th>${MESI3.map(m => `<th class="n">${m}</th>`).join("")}<th class="n">Totale</th></tr></thead><tbody>
-    ${inv.map(c => riga(esc(catLab(c.id)), mesi.map(mo => monthAgg(y, mo).cat[c.id] || 0), "sub")).join("")}
-    ${riga("Totale investimenti", valInv, "ginv", true)}
-    ${risp.map((a, i) => riga(esc(a.n), valRisp[i], "sub")).join("")}
-    ${risp.length ? riga("Totale risparmi", totRisp, "gent", true) : ""}
+    ${gruppo("invd", "Totale investimenti", valQuota, "ginv")}
+    ${UI.open.invd ? inv.map(c => riga(esc(catLab(c.id)), Y.months.map(A => A.cat[c.id] || 0), "sub click", false, undefined, `data-act="catdet" data-c="${c.id}" data-y="${y}" data-mo=""`)).join("") + riga("💧 Liquidità da investire", valLiq, "sub") : ""}
+    ${risp.length === 1 ? riga(nomeRisp, totRisp, "gent", true) : risp.length ? gruppo("rispd", nomeRisp, totRisp, "gent") + (UI.open.rispd ? risp.map((a, i) => riga(esc(a.n), valRisp[i], "sub")).join("") : "") : ""}
     ${riga("Totale messo da parte", tot, "gres", true)}
     ${riga("Progressivo da inizio anno", prog, "sub", false, prog.filter(v => v != null).pop() || 0)}
     </tbody></table></div></section>`;
@@ -776,11 +866,20 @@ function creaAnno() {
 }
 function subRic() {
   const nextOf = r => { const t = todayISO(); let [y, m] = r.from.split("-").map(Number); let g = 0; while (g++ < 600) { const ym = y + "-" + pad(m); if (r.to && ym > r.to) return null; const d = ym + "-01"; if (d > t) return d; m += +r.freq || 1; while (m > 12) { m -= 12; y++; } } return null; };
-  const tot = S.ric.reduce((s, r) => s + r.a / (+r.freq || 1), 0);
-  return `<section class="card"><h2>Spese ricorrenti</h2>
+  const isPac = r => grpOf(r.c) === "inv"; const spese = S.ric.filter(r => !isPac(r)), pac = S.ric.filter(isPac);
+  const costo = L => L.filter(nextOf).reduce((s, r) => s + r.a / (+r.freq || 1), 0);
+  const riga = r => { const n = nextOf(r); return `<div class="item" data-act="ricedit" data-id="${r.id}" role="button" tabindex="0"><div class="t"><span class="emo">${catEmo(r.c)}</span> ${esc(r.t)}</div><div class="a">${eur(r.a)}</div><div class="m">${esc(catName(r.c))} · ${FREQ[r.freq]} · dal ${r.from.split("-").reverse().join("/")}${r.to ? " al " + r.to.split("-").reverse().join("/") : ""} · ${n ? "prossima " + fmtShort(n) : "terminata"}</div></div>`; };
+  const auto = S.movs.filter(m => m.o === "investimento");
+  return `${auto.length ? `<section class="banner warn"><div><b>${auto.length === 1 ? "C'è 1 movimento di investimento inserito" : "Ci sono " + auto.length + " movimenti di investimento inseriti"} dallo smistamento</b> (${eur(auto.reduce((s, m) => s + m.a, 0))}) con la versione precedente dell'app. Ora contano solo i soldi investiti davvero: se aggiungi i PAC, eliminali per non contarli due volte.</div><div><button data-act="invautodel">Elimina i movimenti automatici</button></div></section>` : ""}
+  <section class="card"><h2>Piani di accumulo (PAC)</h2>
+    <div class="small muted">L'investimento viene inserito da solo il primo giorno del mese. Conta come investito, non come spesa.</div>
+    ${pac.length ? `<div class="banner"><div>Investi in media <b class="num">${eur(costo(pac))}</b> al mese, <b class="num">${eur(costo(pac) * 12)}</b> all'anno.</div></div>` : ""}
+    <div class="list">${pac.map(riga).join("") || `<div class="muted small">Nessun PAC.</div>`}</div>
+    <button class="pri" data-act="pacnew">+ Nuovo PAC</button></section>
+  <section class="card"><h2>Spese ricorrenti</h2>
     <div class="small muted">Vengono inserite da sole il primo giorno del mese, così compaiono come prime spese del mese. Puoi correggerle o eliminarle dall'elenco movimenti.</div>
-    <div class="banner">Costo medio delle ricorrenti: <b class="num">${eur(tot)}</b> al mese, <b class="num">${eur(tot * 12)}</b> all'anno.</div>
-    <div class="list">${S.ric.map(r => { const n = nextOf(r); return `<div class="item" data-act="ricedit" data-id="${r.id}" role="button" tabindex="0"><div class="t"><span class="emo">${catEmo(r.c)}</span> ${esc(r.t)}</div><div class="a">${eur(r.a)}</div><div class="m">${esc(catName(r.c))} · ${FREQ[r.freq]} · dal ${r.from.split("-").reverse().join("/")}${r.to ? " al " + r.to.split("-").reverse().join("/") : ""} · ${n ? "prossima " + fmtShort(n) : "terminata"}</div></div>`; }).join("") || `<div class="muted small">Nessuna spesa ricorrente.</div>`}</div>
+    <div class="banner"><div>Costo medio delle ricorrenti: <b class="num">${eur(costo(spese))}</b> al mese, <b class="num">${eur(costo(spese) * 12)}</b> all'anno.</div></div>
+    <div class="list">${spese.map(riga).join("") || `<div class="muted small">Nessuna spesa ricorrente.</div>`}</div>
     <button class="pri" data-act="ricedit" data-id="">+ Nuova spesa ricorrente</button></section>`;
 }
 function subTax() {
@@ -878,8 +977,8 @@ function subDati() {
   const lordo = LORDO(); const cfg = leggiCfg() || {}; const n = codaLunghezza();
   return `  <section class="card"><h2>Stipendio lordo o netto</h2>
     <label class="chk"><input type="radio" name="lordo" data-k="lordo" value="1" ${lordo ? "checked" : ""}>Mostra le entrate lorde e indica le imposte accantonate</label>
-    <label class="chk"><input type="radio" name="lordo" data-k="lordo" value="0" ${!lordo ? "checked" : ""}>Mostra le entrate nette (tolto il ${Math.round(taxP() * 100)}%) e nascondi le imposte</label>
-    <div class="small muted">Vale per grafici e tabelle di mese e anno.</div></section>
+    <label class="chk"><input type="radio" name="lordo" data-k="lordo" value="0" ${!lordo ? "checked" : ""}>Mostra solo le entrate nette (tolto il ${Math.round(taxP() * 100)}%) e nascondi le imposte</label>
+    <div class="small muted">Vale per la tabella della schermata Mese. Nella schermata Anno vedi sempre entrate lorde, tasse e nette.</div></section>
   <section class="card"><h2>Collegamento al Google Foglio</h2>
     <div class="kv small"><span>Ponte</span><b style="font-weight:400;overflow-wrap:anywhere">${esc(mascheraUrl(cfg.url || ""))}</b><span>Ultimo aggiornamento dal foglio</span><b style="font-weight:400">${S.agg ? new Date(S.agg).toLocaleString("it-IT") : "mai"}</b><span>Modifiche in attesa di invio</span><b>${n}</b></div>
     <div class="row"><button data-act="refresh">Aggiorna dal foglio</button>${n ? `<button data-act="retry">Riprova invio</button>` : ""}</div>
@@ -945,8 +1044,8 @@ function afterRender() {
     const el = document.getElementById("chMonth"); if (el) charts.push(catBarChart(el, catItems(monthAgg(UI.y, UI.mo)), UI.y, UI.mo));
   }
   if (UI.tab === "anno") {
-    const Y = yearAgg(UI.y); const lordo = LORDO(), tp = taxP();
-    const el = document.getElementById("chYear");
+    const el = document.getElementById("chYear"); if (!el) return; // il grafico c'è solo nella sezione Analisi spese
+    const Y = yearAgg(UI.y);
     const lastM = Y.months.reduce((l, a, i) => a.n ? i : l, -1);
     const cut = (arr) => arr.map((x, i) => i <= lastM ? x : null);
     const ds = [
@@ -954,13 +1053,13 @@ function afterRender() {
       { type: "bar", label: "Extra", data: cut(Y.months.map(a => r2(a.ext + a.nc))), backgroundColor: "#e03131", stack: "s", borderRadius: 3 }
     ];
     if (UI.inclS) ds.push({ type: "bar", label: "Straordinarie", data: cut(Y.months.map(a => r2(a.straord))), backgroundColor: "#ae3ec9", stack: "s", borderRadius: 3 });
-    if (UI.showInv) ds.push({ type: "bar", label: "Investimenti", data: cut(Y.months.map(a => r2(a.inv))), backgroundColor: "#1c7ed6", stack: "s", borderRadius: 3 });
+    if (UI.showInv) ds.push({ type: "bar", label: "Investiti", data: cut(Y.months.map(a => r2(a.inv))), backgroundColor: "#1c7ed6", stack: "s", borderRadius: 3 });
     const BY = budgetYear(UI.y);
     ds.push({ type: "line", label: "Quota spese prevista", data: cut(BY.map(b => b ? r2(b.mese) : null)), borderColor: cssVar("--ink"), backgroundColor: cssVar("--ink"), borderWidth: 2, stepped: "middle", stack: "quota", pointRadius: 0, hidden: !UI.lineQ });
     ds.push({ type: "line", label: "Entrate lorde", data: cut(Y.months.map(a => r2(a.ent))), borderColor: "#2b8a3e", backgroundColor: "#2b8a3e", stack: "lorde", tension: .3, pointRadius: 3, hidden: !UI.lineL });
     ds.push({ type: "line", label: "Entrate nette", data: cut(Y.months.map(a => r2(a.ent - a.taxAcc))), borderColor: "#69db7c", backgroundColor: "#69db7c", borderDash: [6, 4], stack: "nette", tension: .3, pointRadius: 3, hidden: !UI.lineN });
-    charts.push(new Chart(el, { data: { labels: MESI3, datasets: ds }, options: { maintainAspectRatio: false, interaction: { mode: "index", intersect: false }, plugins: { tooltip: { callbacks: { label: c => c.dataset.label + ": " + eur(c.raw) } } }, scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, grid: { color: line }, ticks: { callback: v => v.toLocaleString("it-IT") + "€" } } } } }));
-    const e2 = document.getElementById("chYearCat"); if (e2) charts.push(catBarChart(e2, catItems(Y), UI.y, ""));
+    charts.push(new Chart(el, { data: { labels: MESI3, datasets: ds }, options: { maintainAspectRatio: false, onClick: (e, _, ch) => { const p = ch.getElementsAtEventForMode(e, "index", { intersect: false }, true); if (p.length) dettaglioMese(p[0].index); }, onHover: e => { e.native.target.style.cursor = "pointer"; }, plugins: { tooltip: { enabled: false } }, scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, grid: { color: line }, ticks: { callback: v => v.toLocaleString("it-IT") + "€" } } } } }));
+
   }
 }
 
@@ -976,7 +1075,13 @@ document.getElementById("view").addEventListener("click", e => {
   else if (a === "tog") { UI.open[b.dataset.g] = !UI.open[b.dataset.g]; const sy = window.scrollY; render(); window.scrollTo(0, sy); }
   else if (a === "gomov") { UI.f = { mo: "", c: "", q: "" }; go("mov"); }
   else if (a === "gonc") { UI.f = { mo: "", c: "__nc", q: "" }; UI.y = years()[years().length - 1]; go("mov"); }
-  else if (a === "annolordo") { S.imp.mostra_lordo = b.dataset.v; persist(); const sy = window.scrollY; render(); window.scrollTo(0, sy); }
+  else if (a === "annosez") { UI.annoSez = b.dataset.v; render(); window.scrollTo(0, 0); }
+  else if (a === "chx") dettaglioMese(null);
+  else if (a === "pacnew") openRic("", "merc");
+  else if (a === "invautodel") {
+    const L = S.movs.filter(m => m.o === "investimento");
+    confirmBox(`Elimino ${L.length === 1 ? "il movimento inserito" : "i " + L.length + " movimenti inseriti"} in automatico dallo smistamento (${eur(L.reduce((s, m) => s + m.a, 0))})? Gli investimenti inseriti da te restano.`, "Elimina", () => { S.movs = S.movs.filter(m => m.o !== "investimento"); persist(); render(); toast("Movimenti automatici eliminati"); });
+  }
   else if (a === "creaanno") creaAnno();
   else if (a === "notetipo") { UI.noteTipo = b.dataset.v; const tx = document.getElementById("noteNew").value; render(); document.getElementById("noteNew").value = tx; }
   else if (a === "noteadd") {
@@ -1036,10 +1141,10 @@ document.getElementById("view").addEventListener("click", e => {
     const id = b.dataset.id;
     let avviso = "";
     if (id.startsWith("mv_")) {
-      const m = S.movs.find(x => x.id === id.slice(3));
-      if (m && m.sh) m.sh.ok = !m.sh.ok; else if (m) m.ok = !m.ok;
+      const [mid, i] = id.slice(3).split("#"); const m = S.movs.find(x => x.id === mid); let ok = false;
+      if (m && m.sh) { const p = m.sh.pp && m.sh.pp[+i]; if (p) { ok = p.ok = !p.ok; m.sh.ok = m.sh.pp.every(x => x.ok); } else ok = m.sh.ok = !m.sh.ok; } else if (m) ok = m.ok = !m.ok;
       // Un credito restituito non conta più come spesa nel mese in cui era stato anticipato
-      if (m) avviso = ((m.sh ? m.sh.ok : m.ok) ? "Credito saldato: " : "Credito riaperto: ") + "cambiano i conti di " + MESI[+m.d.slice(5, 7) - 1] + " " + m.d.slice(0, 4);
+      if (m) avviso = (ok ? "Credito saldato: " : "Credito riaperto: ") + "cambiano i conti di " + MESI[+m.d.slice(5, 7) - 1] + " " + m.d.slice(0, 4);
     }
     else { const c = S.cred.find(x => x.id === id); if (c) c.ok = !c.ok; }
     persist(); render(); if (avviso) toast(avviso);
@@ -1060,7 +1165,7 @@ document.getElementById("view").addEventListener("click", e => {
 document.getElementById("view").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("[data-act][role=button]")) e.target.click(); });
 document.getElementById("view").addEventListener("change", e => {
   const el = e.target;
-  if (el.dataset.act === "inclS") { UI.inclS = el.checked; invalidate(); render(); return; }
+  if (el.dataset.act === "inclS") { UI.inclS = el.checked; invalidate(); const sy = window.scrollY; render(); window.scrollTo(0, sy); return; }
   if (["showInv", "lineL", "lineN", "lineQ", "tS", "tI"].includes(el.dataset.act)) { UI[el.dataset.act] = el.checked; const sy = window.scrollY; render(); window.scrollTo(0, sy); return; }
   if (el.dataset.flt) { const k = el.dataset.flt; if (k === "y") UI.y = +el.value; else UI.f[k] = el.value; render(); return; }
   if (el.dataset.obj) { const v = parseNum(el.value); if (isNaN(v) || v <= 0) delete S.obj[el.dataset.obj]; else S.obj[el.dataset.obj] = r2(v); persist(); render(); return; }
@@ -1079,8 +1184,6 @@ document.getElementById("view").addEventListener("change", e => {
   if (el.dataset.tax) { const set = new Set(tassate()); if (el.checked) set.add(el.dataset.tax); else set.delete(el.dataset.tax); S.imp.categorie_tassate = [...set].join(","); persist(); render(); toast("Imposte ricalcolate"); return; }
   if (el.dataset.k === "prepIni") { const v = parseNum(el.value); S.imp["prepagata_inizio_" + UI.y] = String(isNaN(v) ? 0 : r2(v)); persist(); render(); return; }
   if (el.dataset.flag) { const set = new Set(contiCon(el.dataset.flag)); if (el.checked) set.add(el.dataset.id); else set.delete(el.dataset.id); S.imp[el.dataset.flag] = [...set].join(","); persist(); render(); return; }
-  if (el.dataset.invdesc) { S.imp["inv_desc_" + el.dataset.invdesc] = el.value.trim(); persist(); render(); toast("Descrizione salvata: vale per i prossimi movimenti automatici"); return; }
-  if (el.dataset.k === "invDal") { S.imp.investimenti_auto_dal = el.value; persist(); render(); return; }
   if (el.dataset.k === "nomeAv") { S.imp.nome_conto_avanzi = el.value.trim(); persist(); render(); return; }
   if (el.dataset.k === "lordo") { S.imp.mostra_lordo = el.value === "1" ? "SI" : "NO"; persist(); render(); return; }
   if (el.dataset.k === "annoPred") { S.imp.anno_predefinito = String(el.value); UI.y = +el.value; persist(); render(); toast("Anno da analizzare: " + el.value); return; }
@@ -1135,26 +1238,28 @@ function openNewCat(g, cb) {
     persist(); holder.remove(); toast("Categoria creata"); cb && cb(id);
   });
 }
-function openRic(id) {
-  const r = id ? Object.assign({}, S.ric.find(x => x.id === id)) : { id: "", t: "", c: "", a: "", freq: 1, from: todayISO().slice(0, 7), to: "" };
-  modal(`<div class="row between"><h2>${id ? "Modifica" : "Nuova"} spesa ricorrente</h2><button class="ghost" data-x="1">Chiudi</button></div>
-    <label for="rT">Descrizione<input id="rT" value="${esc(r.t)}" placeholder="es. Amazon Prime"></label>
+function openRic(id, catIniziale) {
+  const r = id ? Object.assign({}, S.ric.find(x => x.id === id)) : { id: "", t: "", c: catIniziale || "", a: "", freq: 1, from: todayISO().slice(0, 7), to: "" };
+  const pac = grpOf(r.c) === "inv"; const cosa = pac ? "PAC" : "spesa ricorrente";
+  modal(`<div class="row between"><h2>${id ? "Modifica" : pac ? "Nuovo" : "Nuova"} ${cosa}</h2><button class="ghost" data-x="1">Chiudi</button></div>
+    <label for="rT">Descrizione<input id="rT" value="${esc(r.t)}" placeholder="${pac ? "es. PAC ETF mondo" : "es. Amazon Prime"}"></label>
     <div class="grid2"><label for="rA">Importo<input id="rA" inputmode="decimal" value="${esc(String(r.a).replace(".", ","))}"></label>
-    <label for="rC">Categoria<select id="rC">${catOptions("spe", r.c, true)}</select></label></div>
+    <label for="rC">Categoria<button type="button" id="rC" class="catbtn">${r.c ? esc(catLab(r.c)) : CAT_VUOTA}</button></label></div>
     <div class="grid2"><label for="rF">Ogni quanto<select id="rF">${Object.entries(FREQ).map(([k, v]) => `<option value="${k}" ${+k === +r.freq ? "selected" : ""}>${v}</option>`).join("")}</select></label><div></div></div>
     <div class="grid2"><label for="rFrom">Dal mese<input id="rFrom" type="month" value="${r.from}"></label><label for="rTo">Fino al mese (facoltativo)<input id="rTo" type="month" value="${r.to || ""}"></label></div>
-    <div class="small muted">La spesa viene inserita il primo giorno di ogni mese previsto. Se il mese di partenza è già passato, l'app inserisce subito anche quelle arretrate.</div>
+    <div class="small muted">${pac ? "L'investimento viene inserito" : "La spesa viene inserita"} il primo giorno di ogni mese previsto. Se il mese di partenza è già iniziato o passato, l'app inserisce subito anche gli arretrati.</div>
     <div id="rE" class="small neg"></div>
-    <button class="pri wide" id="rSave">Salva</button>${id ? `<button class="danger wide" id="rDel">Elimina spesa ricorrente</button>` : ""}`, sh => {
+    <button class="pri wide" id="rSave">Salva</button>${id ? `<button class="danger wide" id="rDel">Elimina ${cosa}</button>` : ""}`, sh => {
+    sh.querySelector("#rC").addEventListener("click", () => openCatPicker("spe", r.c, true, id => { r.c = id; sh.querySelector("#rC").textContent = catLab(id); }));
     sh.querySelector("#rSave").addEventListener("click", () => {
-      const t = sh.querySelector("#rT").value.trim(), a = parseNum(sh.querySelector("#rA").value), c = sh.querySelector("#rC").value, f = +sh.querySelector("#rF").value, from = sh.querySelector("#rFrom").value, to = sh.querySelector("#rTo").value;
+      const t = sh.querySelector("#rT").value.trim(), a = parseNum(sh.querySelector("#rA").value), c = r.c, f = +sh.querySelector("#rF").value, from = sh.querySelector("#rFrom").value, to = sh.querySelector("#rTo").value;
       const E = sh.querySelector("#rE");
       if (!t) return E.textContent = "Scrivi la descrizione."; if (!(a > 0)) return E.textContent = "Scrivi un importo maggiore di zero."; if (!c) return E.textContent = "Scegli la categoria."; if (!from) return E.textContent = "Scegli il mese di partenza."; if (to && to < from) return E.textContent = "Il mese finale viene prima di quello di partenza.";
       const obj = { id: id || uid(), t, a: r2(a), c, freq: f, from, to };
       if (id) S.ric[S.ric.findIndex(x => x.id === id)] = obj; else S.ric.push(obj);
       persist(); closeModal(); render(); // il ponte inserisce subito anche le ricorrenze arretrate
     });
-    const del = sh.querySelector("#rDel"); if (del) del.addEventListener("click", () => confirmBox("Elimino la spesa ricorrente? Le spese già inserite restano nei movimenti.", "Elimina", () => { S.ric = S.ric.filter(x => x.id !== id); persist(); closeModal(); render(); }));
+    const del = sh.querySelector("#rDel"); if (del) del.addEventListener("click", () => confirmBox(pac ? "Elimino il PAC? Gli investimenti già inseriti restano nei movimenti." : "Elimino la spesa ricorrente? Le spese già inserite restano nei movimenti.", "Elimina", () => { S.ric = S.ric.filter(x => x.id !== id); persist(); closeModal(); render(); }));
   });
 }
 let toastT = null;

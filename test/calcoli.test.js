@@ -228,7 +228,7 @@ A(`S = JSON.parse(JSON.stringify(__stato)); invalidate(); S.imp.obiettivi_2027 =
 ok(A("objFor(2027).risto") === 999 && A("objFor(2026).risto") === stato.obj.risto, "obiettivi: il 2027 ha i suoi, il 2026 resta com'era");
 ok(A("objFor(2028).risto") === stato.obj.risto, "obiettivi: un anno senza obiettivi propri usa quelli di partenza");
 
-/* ---------- Investimenti automatici ---------- */
+/* ---------- Investimenti, quota e sintesi dell'anno ---------- */
 console.log("7. Investimenti e risparmi dallo smistamento");
 A(`S = JSON.parse(JSON.stringify(__stato)); S.imp.categorie_tassate = "stip,extratax"; sortMovs(); invalidate();`);
 const ids = JSON.parse(A("JSON.stringify(S.acc.map(a => a.id))"));
@@ -238,22 +238,40 @@ for (const mo of [3, 7, 10]) {
   ok(vicino(somma, atteso), `mese ${mo}: la somma delle quote dei conti è uguale a stipendio + extra del mese prima (${somma.toFixed(2)} / ${atteso.toFixed(2)})`);
 }
 const inv = ids.filter(id => /scal|trade/.test(id));
-A(`S.imp.conti_investimento = "${inv.join(",")}"; S.imp.investimenti_auto_dal = "2026-09"; invalidate();`);
-const att = JSON.parse(A("JSON.stringify(investimentiAttesi())"));
-ok(att.length > 0 && att.every(x => x.c === "merc" && x.a > 0 && x.d >= "2026-09"), "investimenti attesi: da settembre, in Mercati finanziari (" + att.length + ")");
-ok(att.every(x => vicino(x.a, A(`quotaConto(${+x.d.slice(0, 4)}, ${+x.d.slice(5, 7)}, "${x.id.split("-")[1]}")`))), "importo = quota dello smistamento di quel conto");
-ok(att.every(x => A(`S.movs.some(m => m.c === "stip" && m.d === "${x.d}")`)), "data = giorno dello stipendio");
-ok(A("aggiornaInvestimenti()") === true && A("aggiornaInvestimenti()") === false, "creati una volta sola (la seconda volta non cambia nulla)");
-const primo = att[0].id;
-ok(A(`S.movs.filter(m => m.id === "${primo}").length`) === 1, "nessun doppione");
-A(`{ const s = S.movs.find(m => m.c === "stip" && m.d.startsWith("${att[0].d.slice(0, 7)}")); s.a += 1000; invalidate(); }`);
-ok(A("aggiornaInvestimenti()") === true && A(`S.movs.find(m => m.id === "${primo}").a`) > att[0].a, "se cambia lo stipendio, l'investimento automatico si aggiorna");
-A(`{ const m = S.movs.find(m => m.id === "${primo}"); m.a = 1; m.o = "app"; invalidate(); }`);
-A("aggiornaInvestimenti()"); ok(A(`S.movs.find(m => m.id === "${primo}").a`) === 1, "corretto a mano: l'app non lo tocca più");
-A(`S.movs = S.movs.filter(m => m.id !== "${primo}"); invalidate();`);
-A("aggiornaInvestimenti()"); ok(A(`S.movs.some(m => m.id === "${primo}")`) === false, "eliminato: l'app non lo ricrea");
-ok(A(`monthAgg(2026, 10).spese`) === A(`(() => { const s = S.movs; S.movs = s.filter(m => m.o !== "investimento"); invalidate(); const v = monthAgg(2026, 10).spese; S.movs = s; invalidate(); return v; })()`), "gli investimenti automatici non entrano nelle spese");
-ok(A(`descInvestimento("${inv[0]}")`).endsWith("mercato finanziario"), "descrizione di partenza: nome del conto + mercato finanziario");
+A(`S.imp.conti_investimento = "${inv.join(",")}"; invalidate();`);
+ok(inv.length > 0 && vicino(A("quotaInvestimenti(monthAgg(2026, 3))"), inv.reduce((s, id) => s + A(`quotaConto(2026, 3, "${id}")`), 0)), "quota investimenti del mese = somma delle quote dei conti di investimento");
+ok(vicino(A("quotaInvestimenti(yearAgg(2026))"), A("yearAgg(2026).months.reduce((s, M) => s + quotaInvestimenti(M), 0)")), "quota investimenti dell'anno = somma dei mesi");
+ok(A("quotaInvestimenti(monthAgg(2999, 1))") === 0, "quota investimenti: zero nei mesi futuri");
+const s0 = JSON.parse(A("JSON.stringify((({ Y, ...x }) => x)(sintesiAnno(2026, false)))")), str = A("yearAgg(2026).straord");
+ok(vicino(s0.lorde - s0.tasse, s0.nette) && vicino(s0.investiti + s0.liquidita, s0.quotaInv), "sintesi: lorde - tasse = nette; investiti + liquidità = quota investimenti");
+ok(vicino(s0.profitto, s0.nette - s0.spese) && vicino(s0.risparmi, s0.profitto - s0.quotaInv), "sintesi: profitto e quota risparmi");
+ok(vicino(s0.tasso, (1 - s0.mSpese / s0.mEnt) * 100) && vicino(s0.mRisp, s0.mEnt - s0.mSpese - s0.mInv), "sintesi: medie e tasso di risparmio");
+ok(vicino(s0.profitto - A("sintesiAnno(2026, true).profitto"), str), "sintesi: le straordinarie si tolgono solo se incluse");
+// un PAC di 100€: investiti su, liquidità giù, spese e profitto uguali
+A(`S.movs.push({ id: "pac1", d: "2026-03-01", t: "PAC", c: "merc", a: 100, r: "x" }); sortMovs(); invalidate();`);
+const s1 = JSON.parse(A("JSON.stringify((({ Y, ...x }) => x)(sintesiAnno(2026, false)))"));
+ok(vicino(s1.investiti - s0.investiti, 100) && vicino(s0.liquidita - s1.liquidita, 100) && vicino(s1.spese, s0.spese) && vicino(s1.profitto, s0.profitto) && vicino(s1.risparmi, s0.risparmi), "PAC: sposta soldi da liquidità a investiti, senza cambiare spese, profitto e risparmi");
+// l'inserimento automatico dallo smistamento è spento, anche per chi lo aveva attivo
+A(`S.imp.investimenti_auto_dal = "2026-09"; aggiornaStruttura();`);
+ok(A("S.imp.investimenti_auto_dal") === "" && A("aggiornaStruttura()") === false, "investimenti automatici dallo smistamento spenti una volta per tutte");
+
+/* ---------- Spesa divisa con più persone ---------- */
+console.log("7 bis. Spesa divisa con più persone");
+A(`S = JSON.parse(JSON.stringify(__stato)); sortMovs(); invalidate();`);
+const sp0 = A("monthAgg(2026, 3).spese");
+A(`S.movs.push({ id: "d1", d: "2026-03-10", t: "cena", c: "risto", a: 90, sh: { mia: 30, tipo: "cred", chi: "", ok: false, pp: [{ n: "Anna", a: 35, ok: false }, { n: "Luca", a: 25, ok: false }] } }); invalidate();`);
+ok(vicino(A("monthAgg(2026, 3).spese") - sp0, 90), "nessuno ha pagato: contano 90€");
+ok(A(`allCred().filter(c => c.mov === "d1").length`) === 2 && A(`allCred().find(c => c.mov === "d1" && c.chi === "Anna").a`) === 35, "un credito per ogni persona, con il suo importo");
+A(`S.movs.find(m => m.id === "d1").sh.pp[0].ok = true; invalidate();`);
+ok(vicino(A("monthAgg(2026, 3).spese") - sp0, 55), "Anna ha pagato 35€: ne contano 55");
+const riga2 = JSON.parse(A(`JSON.stringify(movInRiga(S.movs.find(m => m.id === "d1")))`));
+ok(riga2.persona === "Anna=35=SI; Luca=25=NO" && riga2.credito_saldato === "" && riga2.quota_mia === 30, "nel foglio: " + riga2.persona);
+app.__r = riga2; ok(A(`JSON.stringify(rigaInMov(__r).sh)`) === A(`JSON.stringify(S.movs.find(m => m.id === "d1").sh)`), "andata e ritorno dal foglio: persone uguali");
+A(`{ const m = S.movs.find(m => m.id === "d1"); m.sh.pp[1].ok = true; m.sh.ok = true; invalidate(); }`);
+ok(vicino(A("monthAgg(2026, 3).spese") - sp0, 30), "hanno pagato tutti: resta la mia quota di 30€");
+ok(A("quotaUguale(90, 2)") === 30 && A("quotaUguale(100, 2)") === 33.33 && A("quotaUguale(0.3, 2)") === 0.1, "parti uguali: 90/3 = 30, 100/3 = 33,33 (i centesimi restano a me)");
+app.__r = { id: "v", data: "2026-03-01", descrizione: "x", categoria: "risto", importo: 50, quota_mia: 20, divisa_tipo: "credito", persona: "Mario", credito_saldato: "" };
+ok(A(`(() => { const m = rigaInMov(__r); return !m.sh.pp && movInRiga(m).persona === "Mario" && persone(m)[0].a === 30; })()`), "spese divise già inserite con una persona: restano come sono");
 
 /* ---------- Coda delle modifiche ---------- */
 console.log("8. Coda delle modifiche (unione)");

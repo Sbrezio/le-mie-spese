@@ -52,13 +52,21 @@ for (const y of anni) {
   for (let mo = 1; mo <= 12; mo++) prova(`mese ${mo}/${y}`, `UI.y = ${y}; UI.mo = ${mo}; go("mese")`);
 }
 // Lordo e netto, straordinarie e investimenti
-for (const l of ["SI", "NO"]) for (const tS of [true, false]) for (const tI of [true, false]) prova(`anno lordo=${l} straord=${tS} inv=${tI}`, `S.imp.mostra_lordo = "${l}"; UI.tS = ${tS}; UI.tI = ${tI}; UI.y = 2026; invalidate(); go("anno")`);
+for (const l of ["SI", "NO"]) for (const tS of [true, false]) for (const tI of [true, false]) prova(`mese lordo=${l} straord=${tS} inv=${tI}`, `S.imp.mostra_lordo = "${l}"; UI.tS = ${tS}; UI.tI = ${tI}; UI.y = 2026; invalidate(); go("mese")`);
+// Anno: le due sezioni, con e senza straordinarie, con i gruppi delle tabelle aperti e chiusi
+const vista = `document.getElementById("view").innerHTML`;
+for (const sez of ["sin", "ana"]) for (const s of [true, false]) for (const a of [true, false]) prova(`anno sezione=${sez} straord=${s} aperti=${a}`, `UI.annoSez = "${sez}"; UI.inclS = ${s}; UI.tI = ${a}; ["nec", "ext", "inv", "tax", "ent", "str", "invd", "rispd"].forEach(g => UI.open[g] = ${a}); invalidate(); for (const y of [2025, 2026, 2027]) { UI.y = y; go("anno"); if (/NaN|undefined/.test(${vista})) throw new Error("valore non valido nel " + y); }`);
+prova("grafico: dettaglio del mese", `UI.y = 2026; dettaglioMese(2)`, "chDet");
 // Finestre: modifica di un movimento, dettaglio di categoria, percentuali del mese
 prova("finestra modifica movimento", `go("ins"); openEdit(S.movs[10].id)`, "modal");
 prova("finestra dettaglio categoria", `openCatDetail("risto", 2026, 3)`, "modal");
 prova("finestra percentuali del mese", `openSmistMese(2026, 3)`, "modal");
-prova("anno con investimenti e risparmi", `S.imp.conti_risparmio = "c"; S.imp.conti_investimento = "c"; S.imp.investimenti_auto_dal = "2026-01"; aggiornaInvestimenti(); UI.y = 2026; go("anno"); if (!document.getElementById("view").innerHTML.includes("Investimenti e risparmi")) throw new Error("tabella mancante")`);
-prova("smistamento con conti di investimento", `go("altro", "smist"); if (!document.getElementById("view").innerHTML.includes("Investimenti automatici")) throw new Error("riquadro mancante")`);
+prova("anno con investimenti e risparmi", `S.imp.conti_risparmio = "c"; S.imp.conti_investimento = "c"; UI.annoSez = "ana"; UI.open.invd = true; UI.y = 2026; invalidate(); go("anno"); if (!${vista}.includes("Tot Risparmi (Risparmi)") || !${vista}.includes("Liquidità da investire")) throw new Error("righe mancanti")`);
+prova("smistamento con conti di investimento", `go("altro", "smist"); if (!${vista}.includes("Quota investimenti")) throw new Error("spiegazione mancante")`);
+prova("PAC e vecchi investimenti automatici", `S.ric.push({ id: "pac", t: "PAC", c: "merc", a: 50, freq: 1, from: "2026-01", to: "" }); S.movs.push({ id: "inv-c-2026-12", d: "2026-12-05", t: "x", c: "merc", a: 10, o: "investimento" }); sortMovs(); invalidate(); go("altro", "ric"); if (!${vista}.includes("Elimina i movimenti automatici")) throw new Error("avviso mancante")`);
+prova("finestra nuovo PAC", `openRic("", "merc"); if (!document.getElementById("modal").innerHTML.includes("Nuovo PAC")) throw new Error("titolo")`, "modal");
+prova("modifica di una spesa divisa con più persone", `S.movs.push({ id: "dv1", d: "2026-03-10", t: "cena", c: "risto", a: 90, sh: { mia: 30, tipo: "cred", chi: "", ok: false, pp: [{ n: "Anna", a: 35, ok: true }, { n: "Luca", a: 25, ok: false }] } }); sortMovs(); invalidate(); openEdit("dv1"); if (!document.getElementById("modal").innerHTML.includes("Dividi in parti uguali")) throw new Error("persone mancanti")`, "modal");
+prova("crediti con più persone", `go("altro", "cred"); if (!${vista}.includes("mv_dv1#1")) throw new Error("riga mancante")`);
 prova("note con elementi", `S.imp.note_app = JSON.stringify([{ id: "a", tipo: "mod", testo: "prova <b>", data: "2026-11-20", fatta: false }, { id: "b", tipo: "app", testo: "x", data: "2026-11-21", fatta: true, fattaIl: "2026-11-22" }]); go("altro", "note")`);
 prova("finestra modifica nota", `openNota("a")`, "modal");
 prova("primo avvio (collega)", `localStorage.removeItem("spese-collegamento"); render()`);
