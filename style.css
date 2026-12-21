@@ -187,3 +187,16 @@ textarea{resize:vertical;min-height:88px}
 .stretta tr.grp td:first-child::before{width:11px}
 .stretta tr.sub td:first-child{padding-left:12px} .stretta tr.sub2 td:first-child{padding-left:20px}
 @media (min-width:700px){ .stretta{font-size:12px} .stretta th{font-size:11.5px} .stretta td.sticky,.stretta th.sticky{min-width:150px;max-width:190px} }
+
+/* Colori dei gruppi nelle tabelle, abbinati al grafico: vivaci e con testo scuro, uguali anche con il tema scuro */
+:root{--v-nec:#ffd43b;--v-ext:#ff8787;--v-spe:#ffa94d;--v-str:#e599f7;--v-ent:#69db7c;--v-inv:#74c0fc;--v-inv2:#a5d8ff;--v-gri:#ced4da;--v-gri2:#eef0f2}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){--v-gri2:#2b3238} }
+:root[data-theme="dark"]{--v-gri2:#2b3238}
+tr.gnec td.sticky,tr.gext td.sticky,tr.gspe td.sticky,tr.gstr td.sticky,tr.gent td.sticky,tr.ginv td.sticky,tr.ginv2 td.sticky,tr.grsp td.sticky,tr.gres td.sticky{color:#15201a}
+tr.gnec td.sticky{background:var(--v-nec)} tr.gext td.sticky{background:var(--v-ext)} tr.gspe td.sticky{background:var(--v-spe)} tr.gstr td.sticky{background:var(--v-str)}
+tr.gent td.sticky{background:var(--v-ent)} tr.ginv td.sticky{background:var(--v-inv)} tr.ginv2 td.sticky{background:var(--v-inv2)} tr.grsp td.sticky{background:var(--v-gri)}
+tr.gres td{background:var(--v-gri2)!important} tr.gres td.sticky{background:var(--v-gri)!important}
+/* Righe di dettaglio: striscia del colore del gruppo */
+tr.k-nec td.sticky{box-shadow:inset 4px 0 0 var(--v-nec)} tr.k-ext td.sticky{box-shadow:inset 4px 0 0 var(--v-ext)} tr.k-str td.sticky{box-shadow:inset 4px 0 0 var(--v-str)}
+tr.k-ent td.sticky{box-shadow:inset 4px 0 0 var(--v-ent)} tr.k-inv td.sticky{box-shadow:inset 4px 0 0 var(--v-inv)} tr.k-rsp td.sticky{box-shadow:inset 4px 0 0 var(--v-gri)}
+.pal{width:10px;height:10px;border-radius:3px;display:inline-block}

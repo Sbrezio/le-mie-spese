@@ -376,6 +376,8 @@ function monthPicker() {
 /* ===== Tabella generale (mese o anno) =====
    cols: elenco di riepiloghi (un mese, oppure 12 mesi + totale + media).
    Ordine: spese, entrate nette, profitto o perdita, investimenti, quota risparmi (che contiene l'oro). */
+/* Colore della striscia a sinistra delle righe di dettaglio, in base al gruppo (l'oro sta nei risparmi) */
+function colRiga(c) { const g = grpOf(c); return c === CAT_ORO ? "k-rsp" : ["nec", "ext", "inv", "ent"].includes(g) ? "k-" + g : ""; }
 function tableToggles(lt, anno) {
   return `<div class="row" style="gap:6px 16px">${legBtn(lt)}${anno ? "" : `<label class="chk" for="tS"><input type="checkbox" id="tS" data-act="tS" ${UI.tS ? "checked" : ""}>Conta le spese straordinarie</label>`}</div>`;
 }
@@ -396,7 +398,7 @@ function genTable(cols, opt) {
   const legT = `Profitto o perdita = ${parts.join(", ")}.<br>Investimenti = mercato finanziario (quota investimenti: PAC + liquidità da investire) + altri investimenti.<br>Quota risparmi = profitto − investimenti. Contiene anche l'oro.<br>Tocca una riga con la freccia per aprire o chiudere il dettaglio, tocca una categoria per vedere le spese. Le spese "Non conteggiato" sono escluse.`;
   let h = tableToggles(legT, opt.anno) + `<div class="tblwrap"><table class="${yearMode ? "stretta" : ""}"><thead><tr><th class="sticky">Voce</th>${head}</tr></thead><tbody>`;
   const grpRow = (id, label, cls, vals, extra) => `<tr class="g grp ${cls} ${UI.open[id] ? "open" : ""}" data-act="tog" data-g="${id}"><td class="sticky">${esc(label)}</td>${cell(vals)}${oc(extra)}</tr>`;
-  const catRow = (c, vals, objV) => `<tr class="sub click" data-act="catdet" data-c="${c}" data-y="${opt.y}" data-mo="${dmo}"><td class="sticky">${esc(catLab(c))}</td>${cell(vals)}${oc(objV ? eur0(objV) : "")}</tr>`;
+  const catRow = (c, vals, objV) => `<tr class="sub click ${colRiga(c)}" data-act="catdet" data-c="${c}" data-y="${opt.y}" data-mo="${dmo}"><td class="sticky">${esc(catLab(c))}</td>${cell(vals)}${oc(objV ? eur0(objV) : "")}</tr>`;
   const sumObj = gs => eur0(S.cats.filter(c => gs.includes(c.g)).reduce((s, c) => s + (S.obj[c.id] || 0), 0));
   // 1. Spese: una riga sola; con un tocco si aprono necessarie, extra e senza categoria (e ognuna si apre nelle categorie)
   const totSp = cols.map(() => 0), dentro = [];
@@ -404,17 +406,17 @@ function genTable(cols, opt) {
     const cs = catsOf(g); const vals = cols.map((A, i) => v(i, cs.reduce((s, c) => s + (A.cat[c.id] || 0), 0)));
     vals.forEach((x, i) => totSp[i] += x);
     dentro.push(grpRow(g, gname(g), "sub g" + g, vals, sumObj([g])));
-    if (UI.open[g]) cs.forEach(c => { const cv = cols.map((A, i) => v(i, A.cat[c.id] || 0)); if (any(cv)) dentro.push(catRow(c.id, cv, S.obj[c.id]).replace('class="sub click"', 'class="sub sub2 click"')); });
+    if (UI.open[g]) cs.forEach(c => { const cv = cols.map((A, i) => v(i, A.cat[c.id] || 0)); if (any(cv)) dentro.push(catRow(c.id, cv, S.obj[c.id]).replace('class="sub ', 'class="sub sub2 ')); });
   }
   const ncV = cols.map((A, i) => v(i, A.cat.__nc || 0));
   if (any(ncV)) { ncV.forEach((x, i) => totSp[i] += x); dentro.push(`<tr class="sub click" data-act="catdet" data-c="__nc" data-y="${opt.y}" data-mo="${dmo}"><td class="sticky">❓ Senza categoria</td>${cell(ncV)}${oc("")}</tr>`); }
-  h += grpRow("spese", "Spese necessarie + extra", "tot", totSp, sumObj(["nec", "ext"]));
+  h += grpRow("spese", "Spese necessarie + extra", "gspe", totSp, sumObj(["nec", "ext"]));
   if (UI.open.spese) h += dentro.join("");
   // straordinarie
   if (conS) {
     const strV = cols.map((A, i) => v(i, A.straord));
     h += grpRow("str", "Spese straordinarie", "gstr", strV);
-    if (UI.open.str) S.cats.filter(c => c.g === "nec" || c.g === "ext").concat([{ id: "__nc" }]).forEach(c => { const cv = cols.map((A, i) => v(i, A.catS[c.id] || 0)); if (any(cv)) h += catRow(c.id, cv, 0).replace('data-act="catdet"', 'data-act="catdet" data-s="1"'); });
+    if (UI.open.str) S.cats.filter(c => c.g === "nec" || c.g === "ext").concat([{ id: "__nc" }]).forEach(c => { const cv = cols.map((A, i) => v(i, A.catS[c.id] || 0)); if (any(cv)) h += catRow(c.id, cv, 0).replace(/k-(nec|ext)/, "k-str").replace('data-act="catdet"', 'data-act="catdet" data-s="1"'); });
   }
   // 2. Entrate nette: una riga sola. Con il lordo attivo si apre in entrate lorde (poi le categorie)
   //    e imposte accantonate (poi quando sono state versate); senza lordo si apre nelle categorie al netto.
@@ -424,7 +426,7 @@ function genTable(cols, opt) {
   if (UI.open.net && !lordo) catsOf("ent").forEach(c => { const cv = cols.map((A, i) => v(i, netCat(A, c.id))); if (any(cv)) h += catRow(c.id, cv, 0); });
   if (UI.open.net && lordo) {
     h += grpRow("ent", "Entrate lorde", "sub gent", cols.map((A, i) => v(i, A.ent)));
-    if (UI.open.ent) catsOf("ent").forEach(c => { const cv = cols.map((A, i) => v(i, A.cat[c.id] || 0)); if (any(cv)) h += catRow(c.id, cv, 0).replace('class="sub click"', 'class="sub sub2 click"'); });
+    if (UI.open.ent) catsOf("ent").forEach(c => { const cv = cols.map((A, i) => v(i, A.cat[c.id] || 0)); if (any(cv)) h += catRow(c.id, cv, 0).replace('class="sub ', 'class="sub sub2 '); });
     h += grpRow("tax", "Imposte accantonate", "sub gtax", cols.map((A, i) => v(i, -A.taxAcc)));
     if (UI.open.tax) h += `<tr class="sub sub2 info click" data-act="catdet" data-c="tasse" data-y="${opt.y}" data-mo="${dmo}"><td class="sticky">Versate (tocca per vedere quando)</td>${cell(cols.map((A, i) => v(i, A.tax)))}${oc("")}</tr>`;
   }
@@ -439,20 +441,20 @@ function genTable(cols, opt) {
   const liv2 = riga => riga.replace('class="sub ', 'class="sub sub2 ');
   h += grpRow("inv", "Investimenti", "ginv", vals(totInvestimenti));
   if (UI.open.inv) {
-    h += grpRow("mercf", "Mercato finanziario", "sub", vals(quotaInvestimenti));
+    h += grpRow("mercf", "Mercato finanziario", "sub ginv2", vals(quotaInvestimenti));
     if (UI.open.mercf) {
       const pacV = vals(investitiPac), liqV = vals(A => quotaInvestimenti(A) - investitiPac(A));
       if (any(pacV)) h += liv2(catRow(CAT_PAC, pacV, 0)).replace(esc(catLab(CAT_PAC)), "📈 PAC");
-      if (any(liqV)) h += `<tr class="sub sub2 info"><td class="sticky">💧 Liquidità da investire</td>${cell(liqV)}${oc("")}</tr>`;
+      if (any(liqV)) h += `<tr class="sub sub2 info k-inv"><td class="sticky">💧 Liquidità da investire</td>${cell(liqV)}${oc("")}</tr>`;
     }
     catsOf("inv").filter(c => c.id !== CAT_PAC && c.id !== CAT_ORO).forEach(c => { const cv = vals(A => A.cat[c.id] || 0); if (any(cv)) h += catRow(c.id, cv, 0); });
   }
   // 4. Quota risparmi: quello che resta; dentro c'è anche l'oro
   const rispV = cols.map((A, i) => v(i, resultOf(A, conS) - totInvestimenti(A))), oroV = vals(investitiOro);
-  h += `<tr class="g grp gent ${UI.open.risp ? "open" : ""}" data-act="tog" data-g="risp"><td class="sticky">Quota risparmi</td>${cellS(rispV)}${oc("")}</tr>`;
+  h += `<tr class="g grp grsp ${UI.open.risp ? "open" : ""}" data-act="tog" data-g="risp"><td class="sticky">Quota risparmi</td>${cellS(rispV)}${oc("")}</tr>`;
   if (UI.open.risp) {
     if (any(oroV)) h += catRow(CAT_ORO, oroV, 0);
-    h += `<tr class="sub"><td class="sticky">🏦 Risparmi sul conto</td>${cell(rispV.map((x, i) => x - oroV[i]))}${oc("")}</tr>`;
+    h += `<tr class="sub k-rsp"><td class="sticky">🏦 Risparmi sul conto</td>${cell(rispV.map((x, i) => x - oroV[i]))}${oc("")}</tr>`;
   }
   h += `</tbody></table></div>`;
   return h;
@@ -580,7 +582,7 @@ function annoAnalisi(y) {
     <div class="chart tall"><canvas id="chYear" aria-label="Entrate e spese per mese"></canvas></div>
     <div id="chDet" class="chdet" aria-live="polite" hidden></div>
     </section>
-  <section class="card"><h2>Dove sono finiti i soldi e obiettivi ${legBtn(`Barra = quanto hai speso nell'anno e quota sul totale delle spese. A destra = quanto hai usato dell'obiettivo annuo (mensile per 12), con i colori verde, giallo, arancione, rosso e nero${passed != null ? "; la linea indica la parte di anno già trascorsa" : ""}. Tocca una categoria per vedere le spese.`)}</h2>
+  <section class="card"><h2>Dove sono finiti i soldi e obiettivi ${legBtn(`Barra = quanto hai speso nell'anno e quota sul totale delle spese, con il colore del gruppo: giallo necessarie, rosso extra, viola la parte straordinaria. A destra = quanto hai usato dell'obiettivo annuo (mensile per 12), con i colori verde, giallo, arancione, rosso e nero${passed != null ? "; la linea indica la parte di anno già trascorsa" : ""}. Tocca una categoria per vedere le spese.`)}</h2>
     <div class="objrow" style="cursor:default">
       <div class="hd"><b>Totale spese necessarie + extra${inclS ? " + straordinarie" : ""}</b>${totO ? pillHTML(pT) : ""}</div>
       ${totO ? barHTML(pT, passed) : ""}
@@ -609,20 +611,24 @@ function dettaglioMese(i) {
     <div class="kv small">${r("Entrate lorde", A.ent)}${r("Entrate nette", A.ent - A.taxAcc)}${r("Spese necessarie", A.nec)}${r("Spese extra", A.ext + A.nc)}${UI.inclS ? r("Spese straordinarie", A.straord) : ""}${r("Profitto o perdita", ris, sgn(ris))}<hr class="kvsep">${b ? r("Quota spese prevista", b.mese) : ""}${UI.showInv ? r("Investiti", A.inv) : ""}</div>`;
 }
 
+/* Colori dei gruppi, uguali nel grafico, nelle barre delle categorie e (in style.css, --v-...) nelle tabelle */
+const COL = { nec: "#fcc419", ext: "#fa5252", str: "#cc5de8", inv: "#4dabf7", nc: "#adb5bd" };
 /* Grafico a barre delle spese per categoria, con a destra il consumo dell'obiettivo annuo */
 function mergedRows(Y, y, inclS, passed, totV, mo) {
   const mult = mo ? 1 : 12;
-  const rows = S.cats.filter(c => c.g === "nec" || c.g === "ext").map(c => ({ c, v: catAmt(Y, c.id, inclS), o: (S.obj[c.id] || 0) * mult })).filter(r => r.v > 0);
-  const nc = catAmt(Y, "__nc", inclS); if (nc) rows.push({ c: { id: "__nc", e: "❓", n: "Senza categoria", col: "#adb5bd" }, v: nc, o: 0 });
+  const rows = S.cats.filter(c => c.g === "nec" || c.g === "ext").map(c => ({ c, v: catAmt(Y, c.id, inclS), s: inclS ? Y.catS[c.id] || 0 : 0, o: (S.obj[c.id] || 0) * mult })).filter(r => r.v > 0);
+  const nc = catAmt(Y, "__nc", inclS); if (nc) rows.push({ c: { id: "__nc", e: "❓", n: "Senza categoria", g: "nc" }, v: nc, s: inclS ? Y.catS.__nc || 0 : 0, o: 0 });
   rows.sort((a, b) => b.v - a.v);
   const tot = totV || 1; const max = Math.max(1, ...rows.map(r => r.v));
   const head = `<div class="crow head"><span>Categoria</span><span>Speso ${mo ? "nel mese" : "nell'anno"} e quota sul totale</span><span style="text-align:right">Obiettivo usato</span></div>`;
-  return head + rows.map(r => {
+  const leg = [["nec", "Necessarie"], ["ext", "Extra"], ["str", "Straordinarie"], ["nc", "Senza categoria"]].filter(([k]) => k === "str" ? rows.some(r => r.s > 0) : rows.some(r => r.c.g === k && r.v - r.s > 0));
+  return `<div class="legend" style="padding:6px 2px">${leg.map(([k, n]) => `<span><i class="pal" style="background:${COL[k]}"></i>${n}</span>`).join("")}</div>` + head + rows.map(r => {
+    const pS = Math.min(100, Math.max(0, r.s / r.v * 100)), sfondo = pS > 0 ? `linear-gradient(90deg,${COL[r.c.g]} ${(100 - pS).toFixed(1)}%,${COL.str} ${(100 - pS).toFixed(1)}%)` : COL[r.c.g];
     const w = r.v / max * 100; const lab = (mo ? eur(r.v) : eur0(r.v)) + " · " + Math.round(r.v / tot * 100) + "%"; const inside = w > 58;
     const p = r.o > 0 ? r.v / r.o * 100 : null; const st = p != null ? stato(p) : null;
     return `<div class="crow" data-act="catdet" data-c="${r.c.id}" data-y="${y}" data-mo="${mo || ""}" role="button" tabindex="0" title="${esc(r.c.n)}">
       <span class="cn"><span class="emo">${r.c.e}</span> ${esc(r.c.n)}</span>
-      <span class="cb"><i style="width:${w.toFixed(1)}%;background:${r.c.col}"></i><span style="${inside ? `right:${(100 - w + 1.5).toFixed(1)}%;color:#fff` : `left:calc(${w.toFixed(1)}% + 6px);color:var(--ink)`}">${lab}</span></span>
+      <span class="cb"><i style="width:${w.toFixed(1)}%;background:${sfondo}"></i><span style="${inside ? `right:${(100 - w + 1.5).toFixed(1)}%;color:#15201a` : `left:calc(${w.toFixed(1)}% + 6px);color:var(--ink)`}">${lab}</span></span>
       <span class="co">${p != null ? `<b style="color:${st.c}">${Math.round(p)}%</b>${barCol(p, st.c, passed)}` : `<b class="muted" style="font-weight:400">nessuno</b>`}</span>
     </div>`;
   }).join("");
@@ -801,16 +807,16 @@ function invRisparmiHTML(y) {
   const breve = a => esc(a.n.replace(/\s*\(.*?\)\s*/g, " ").trim() || a.n);
   if (!valQuota.some(v => v) && !inv.length && !risp.length) return "";
   const nomeRisp = "Tot Risparmi" + (risp.length ? ` (${risp.map(breve).join(", ")})` : ""), haOro = valOro.some(x => Math.abs(x) > 0.004);
-  const rigaCat = (id, nome, cls) => riga(nome || esc(catLab(id)), Y.months.map(A => A.cat[id] || 0), cls + " click", false, undefined, `data-act="catdet" data-c="${id}" data-y="${y}" data-mo=""`);
+  const rigaCat = (id, nome, cls) => riga(nome || esc(catLab(id)), Y.months.map(A => A.cat[id] || 0), cls + " click " + colRiga(id), false, undefined, `data-act="catdet" data-c="${id}" data-y="${y}" data-mo=""`);
   return `<section class="card"><h2>Investimenti e risparmi ${legBtn(`Soldi messi da parte, separati dalle spese. Totale investimenti = mercato finanziario + altri investimenti. Mercato finanziario = quota che lo smistamento manda ai conti segnati "Invest.": una parte è già nei PAC, il resto è liquidità da investire. Tot Risparmi = quota che lo smistamento manda ai conti segnati "Risparmi", meno gli altri investimenti. Contiene anche l'oro: il resto sono i risparmi sul conto. Media = totale diviso per i mesi con almeno un movimento (${nMedia}). Tocca una riga con la freccia per aprire o chiudere il dettaglio.`)}</h2>
     <div class="tblwrap"><table class="stretta"><thead><tr><th class="sticky">Voce</th>${MESI3.map(m => `<th class="n">${m}</th>`).join("")}<th class="n">Totale</th><th class="n">Media</th></tr></thead><tbody>
     ${gruppo("invd", "Totale investimenti", valTotInv, "ginv")}
-    ${UI.open.invd ? gruppo("mercfd", "Mercato finanziario", valQuota, "sub")
-      + (UI.open.mercfd ? (Y.cat[CAT_PAC] ? rigaCat(CAT_PAC, "📈 PAC", "sub sub2") : "") + riga("💧 Liquidità da investire", valLiq, "sub sub2") : "")
+    ${UI.open.invd ? gruppo("mercfd", "Mercato finanziario", valQuota, "sub ginv2")
+      + (UI.open.mercfd ? (Y.cat[CAT_PAC] ? rigaCat(CAT_PAC, "📈 PAC", "sub sub2") : "") + riga("💧 Liquidità da investire", valLiq, "sub sub2 k-inv") : "")
       + inv.filter(c => c.id !== CAT_PAC && c.id !== CAT_ORO).map(c => rigaCat(c.id, "", "sub")).join("") : ""}
-    ${risp.length || haOro ? gruppo("rispd", nomeRisp, totRisp, "gent") : ""}
-    ${UI.open.rispd && (risp.length || haOro) ? (haOro ? rigaCat(CAT_ORO, "", "sub") : "") + (risp.length ? riga("🏦 Risparmi sul conto", totRisp.map((x, i) => x - valOro[i]), "sub") : "")
-      + (risp.length > 1 ? risp.map((a, i) => riga(esc(a.n) + " (quota dello smistamento)", valRisp[i], "sub sub2 info")).join("") : "") : ""}
+    ${risp.length || haOro ? gruppo("rispd", nomeRisp, totRisp, "grsp") : ""}
+    ${UI.open.rispd && (risp.length || haOro) ? (haOro ? rigaCat(CAT_ORO, "", "sub") : "") + (risp.length ? riga("🏦 Risparmi sul conto", totRisp.map((x, i) => x - valOro[i]), "sub k-rsp") : "")
+      + (risp.length > 1 ? risp.map((a, i) => riga(esc(a.n) + " (quota dello smistamento)", valRisp[i], "sub sub2 info k-rsp")).join("") : "") : ""}
     ${riga("Totale messo da parte", tot, "gres", true)}
     ${riga("Progressivo da inizio anno", prog, "sub", false, prog.filter(v => v != null).pop() || 0, "", true)}
     </tbody></table></div></section>`;
@@ -1070,11 +1076,11 @@ function afterRender() {
     const lastM = Y.months.reduce((l, a, i) => a.n ? i : l, -1);
     const cut = (arr) => arr.map((x, i) => i <= lastM ? x : null);
     const ds = [
-      { type: "bar", label: "Necessarie", data: cut(Y.months.map(a => r2(a.nec))), backgroundColor: "#f2b705", stack: "s", borderRadius: 3 },
-      { type: "bar", label: "Extra", data: cut(Y.months.map(a => r2(a.ext + a.nc))), backgroundColor: "#e03131", stack: "s", borderRadius: 3 }
+      { type: "bar", label: "Necessarie", data: cut(Y.months.map(a => r2(a.nec))), backgroundColor: COL.nec, stack: "s", borderRadius: 3 },
+      { type: "bar", label: "Extra", data: cut(Y.months.map(a => r2(a.ext + a.nc))), backgroundColor: COL.ext, stack: "s", borderRadius: 3 }
     ];
-    if (UI.inclS) ds.push({ type: "bar", label: "Straordinarie", data: cut(Y.months.map(a => r2(a.straord))), backgroundColor: "#ae3ec9", stack: "s", borderRadius: 3 });
-    if (UI.showInv) ds.push({ type: "bar", label: "Investiti", data: cut(Y.months.map(a => r2(a.inv))), backgroundColor: "#1c7ed6", stack: "s", borderRadius: 3 });
+    if (UI.inclS) ds.push({ type: "bar", label: "Straordinarie", data: cut(Y.months.map(a => r2(a.straord))), backgroundColor: COL.str, stack: "s", borderRadius: 3 });
+    if (UI.showInv) ds.push({ type: "bar", label: "Investiti", data: cut(Y.months.map(a => r2(a.inv))), backgroundColor: COL.inv, stack: "s", borderRadius: 3 });
     const BY = budgetYear(UI.y);
     ds.push({ type: "line", label: "Quota spese prevista", data: cut(BY.map(b => b ? r2(b.mese) : null)), borderColor: cssVar("--ink"), backgroundColor: cssVar("--ink"), borderWidth: 2, stepped: "middle", stack: "quota", pointRadius: 0, hidden: !UI.lineQ });
     ds.push({ type: "line", label: "Entrate lorde", data: cut(Y.months.map(a => r2(a.ent))), borderColor: "#2b8a3e", backgroundColor: "#2b8a3e", stack: "lorde", tension: .3, pointRadius: 3, hidden: !UI.lineL });
