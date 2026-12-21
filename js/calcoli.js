@@ -239,8 +239,9 @@ function yearAgg(y) {
 
 /* Budget mese per mese: soldi del mese (quota spese dello stipendio + quota spese delle entrate extra del mese prima) e saldo dei mesi precedenti */
 function firstYear() { return Math.min.apply(null, years()); }
-function budgetYear(y) {
-  const k = "b" + y; if (CACHE[k]) return CACHE[k];
+/* conS = conta anche le spese straordinarie (solo per la pagina Anno, con la spunta): di norma restano fuori dal budget */
+function budgetYear(y, conS = false) {
+  const k = (conS ? "bs" : "b") + y; if (CACHE[k]) return CACHE[k];
   let rip = ripAnno(y); // ogni anno riparte dal suo bilancio di partenza (di solito 0)
   let prep = prepIni(y); // saldo previsto della prepagata: inizio anno + avanzi (meno gli sforamenti) mese per mese
   const now = new Date(); const res = [];
@@ -258,12 +259,12 @@ function budgetYear(y) {
     const qExtra = prev.entExtraTax * p + (prev.entExtra - prev.entExtraTax) * pNT;
     const mese = base + qExtra;
     const disp = mese + rip;
-    const saldo = disp - A.spese;
+    const spese = A.spese + (conS ? A.straord : 0), saldo = disp - spese;
     // Imposte da accantonare: solo sulle entrate tassate (stipendio del mese + extra tassati del mese prima)
     const accTax = (isTassata("stip") ? A.stip : 0) * tp + prev.entExtraTax * tp;
     // avanzo = quanto resta sul conto spese a fine mese (quota del mese meno spese del mese): va spostato sul conto degli avanzi
-    prep += mese - A.spese;
-    res.push({ mo, base, qExtra, mese, rip, disp, spese: A.spese, saldo, avanzo: mese - A.spese, prep, personalizzato: smistPersonalizzato(y, mo), extraPrev: prev.entExtra, accTax, versTax: A.tax });
+    prep += mese - spese;
+    res.push({ mo, base, qExtra, mese, rip, disp, spese, saldo, avanzo: mese - spese, prep, personalizzato: smistPersonalizzato(y, mo), extraPrev: prev.entExtra, accTax, versTax: A.tax });
     rip = saldo;
   }
   CACHE[k] = res; return res;
@@ -408,8 +409,8 @@ function taxFund(y) {
   return { acc, vers, saldo, rows };
 }
 /* Spese da inizio anno rispetto alla somma delle quote spese dei mesi */
-function yearQuota(y) {
-  const bs = budgetYear(y).filter(Boolean); if (!bs.length) return null;
+function yearQuota(y, conS = false) {
+  const bs = budgetYear(y, conS).filter(Boolean); if (!bs.length) return null;
   const q = bs.reduce((s, b) => s + b.mese, 0), sp = bs.reduce((s, b) => s + b.spese, 0);
   const last = bs[bs.length - 1]; const fr = monthFrac(y, last.mo); const exp = q - last.mese * (1 - fr);
   const st = statoRitmo(sp, q, q > 0 ? exp / q : 1); const p = q > 0 ? sp / q * 100 : 0;

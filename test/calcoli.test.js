@@ -247,6 +247,10 @@ ok(vicino(s0.lorde - s0.tasse, s0.nette) && vicino(s0.pac + s0.liquidita, s0.quo
 ok(vicino(s0.profitto, s0.nette - s0.spese) && vicino(s0.risparmi, s0.profitto - s0.totInv), "sintesi: profitto e quota risparmi");
 ok(vicino(s0.tasso, (1 - s0.mSpese / s0.mEnt) * 100) && vicino(s0.mRisp, s0.mEnt - s0.mSpese - s0.mInv), "sintesi: medie e tasso di risparmio");
 ok(vicino(s0.profitto - A("sintesiAnno(2026, true).profitto"), str), "sintesi: le straordinarie si tolgono solo se incluse");
+// budget dell'anno con le straordinarie (spunta della pagina Anno)
+const bN = JSON.parse(A("JSON.stringify(budgetYear(2026))")).filter(Boolean), bS = JSON.parse(A("JSON.stringify(budgetYear(2026, true))")).filter(Boolean), sM = bN.map(b => A(`monthAgg(2026, ${b.mo}).straord`));
+let cumS = 0; ok(str > 0 && bN.every((b, i) => { const prima = cumS; cumS += sM[i]; return vicino(bS[i].mese, b.mese) && vicino(bS[i].spese, b.spese + sM[i]) && vicino(bS[i].rip, b.rip - prima) && vicino(bS[i].saldo, b.saldo - cumS) && vicino(bS[i].prep, b.prep - cumS); }), "budget con straordinarie: spese, riporti e bilanci mese per mese");
+ok(vicino(A("yearQuota(2026, true).sp - yearQuota(2026).sp"), cumS) && vicino(A("yearQuota(2026, true).q"), A("yearQuota(2026).q")), "quote dell'anno: con la spunta cambiano solo le spese");
 // un PAC di 100€: investiti su, liquidità giù, spese e profitto uguali
 A(`S.movs.push({ id: "pac1", d: "2026-03-01", t: "PAC", c: "merc", a: 100, r: "x" }); sortMovs(); invalidate();`);
 const s1 = JSON.parse(A("JSON.stringify((({ Y, ...x }) => x)(sintesiAnno(2026, false)))"));

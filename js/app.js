@@ -565,7 +565,7 @@ function annoSintesi(y) {
 
 /* Sezione "Analisi spese": grafico, categorie, tabelle e budget */
 function annoAnalisi(y) {
-  const inclS = UI.inclS, tp = taxP(), Y = yearAgg(y), B = budgetYear(y);
+  const inclS = UI.inclS, tp = taxP(), Y = yearAgg(y), B = budgetYear(y, inclS);
   const now = new Date(); const curY = y === now.getFullYear();
   const passed = curY ? (now.getMonth() + now.getDate() / daysIn(y, now.getMonth() + 1)) / 12 * 100 : null;
   const totO = S.cats.filter(c => c.g === "nec" || c.g === "ext").reduce((s, c) => s + (S.obj[c.id] || 0), 0) * 12;
@@ -593,9 +593,9 @@ function annoAnalisi(y) {
     </section>
   <section class="card"><h2>Tabella generale</h2>${genTable(Y.months.concat([Y, Y]), { y, anno: true, div: Array(12).fill(0).concat([0, Y.nMesi]) })}</section>
   ${invRisparmiHTML(y)}
-  <section class="card"><h2>Budget mese per mese ${legBtn(`La barra confronta le spese necessarie, extra e senza categoria dell'anno con la somma delle quote di stipendio ed entrate extra destinate alle spese di ogni mese (senza riporto iniziale). Le spese straordinarie non entrano mai nel budget. La linea indica dove dovresti essere oggi. Colori: verde sotto il ritmo, giallo in linea, arancione al limite, rosso sopra, nero oltre il 120% del ritmo.`)}</h2>
-    ${yearQuotaHTML(y, false)}
-    <div class="tblwrap"><table><thead><tr><th>Mese</th><th class="n">Quota spese del mese</th><th class="n">Bilancio mesi precedenti</th><th class="n">Bilancio compreso mese corrente</th><th class="n">Spese del mese</th><th class="n">Bilancio fine mese<br><span class="tiny">(− = preso in prestito)</span></th><th class="n">${esc(nomeAvanzi())} prevista</th></tr></thead><tbody>
+  <section class="card"><h2>Budget mese per mese ${legBtn(`La barra confronta le spese necessarie, extra${inclS ? ", straordinarie" : ""} e senza categoria dell'anno con la somma delle quote di stipendio ed entrate extra destinate alle spese di ogni mese (senza riporto iniziale). ${inclS ? "Le spese straordinarie sono comprese perché hai messo la spunta in cima alla pagina: nelle schermate Inserisci e Mese il budget resta senza." : "Le spese straordinarie sono escluse: per contarle metti la spunta in cima alla pagina."} La linea indica dove dovresti essere oggi. Colori: verde sotto il ritmo, giallo in linea, arancione al limite, rosso sopra, nero oltre il 120% del ritmo.`)}</h2>
+    ${yearQuotaHTML(y, false, inclS)}
+    <div class="tblwrap"><table><thead><tr><th>Mese</th><th class="n">Quota spese del mese</th><th class="n">Bilancio mesi precedenti</th><th class="n">Bilancio compreso mese corrente</th><th class="n">Spese del mese${inclS ? `<br><span class="tiny">(con straordinarie)</span>` : ""}</th><th class="n">Bilancio fine mese<br><span class="tiny">(− = preso in prestito)</span></th><th class="n">${esc(nomeAvanzi())} prevista</th></tr></thead><tbody>
     ${B.map((b, i) => b ? `<tr><td>${MESI[i]}</td><td class="n">${eur(b.mese)}</td><td class="n ${sgn(b.rip)}">${eur(b.rip)}</td><td class="n ${sgn(b.disp)}">${eur(b.disp)}</td><td class="n">${eur(b.spese)}</td><td class="n ${sgn(b.saldo)}">${eur(b.saldo)}</td><td class="n ${sgn(b.prep)}">${eur(b.prep)}</td></tr>` : "").join("")}
   </tbody></table></div></section>`;
 }
@@ -634,10 +634,10 @@ function mergedRows(Y, y, inclS, passed, totV, mo) {
   }).join("");
 }
 
-function yearQuotaHTML(y, compact) {
-  const Q = yearQuota(y); if (!Q) return "";
+function yearQuotaHTML(y, compact, conS) {
+  const Q = yearQuota(y, conS); if (!Q) return "";
   if (compact) return `<div class="totline"><div class="row between"><b class="small">Da inizio anno</b>${pillSt(Q.st, Math.round(Q.p) + "%")}</div>${barCol(Q.p, Q.st.c, Q.tick, 10)}<div class="nums small"><span>Spese <b>${eur0(Q.sp)}</b></span><span>Quote spese <b>${eur0(Q.q)}</b></span><span class="${sgn(Q.q - Q.sp)}"><b>${Q.q - Q.sp >= 0 ? "+" : ""}${eur0(Q.q - Q.sp)}</b></span></div></div>`;
-  return `<div class="objrow" style="cursor:default"><div class="hd"><b>Quote spese dell'anno e spese effettive</b>${pillSt(Q.st, Math.round(Q.p) + "%")}</div>${barCol(Q.p, Q.st.c, Q.tick, 14)}<div class="nums"><span>Spese effettive <b>${eur0(Q.sp)}</b></span><span>Somma quote spese <b>${eur0(Q.q)}</b></span></div><div class="kv small"><span>${Q.sp <= Q.q ? "Hai speso meno delle quote di" : "Hai speso più delle quote di"}</span><b class="${sgn(Q.q - Q.sp)}">${eur0(Math.abs(Q.q - Q.sp))}</b></div></div>`;
+  return `<div class="objrow" style="cursor:default"><div class="hd"><b>Quote spese dell'anno e spese effettive${conS ? " (straordinarie comprese)" : ""}</b>${pillSt(Q.st, Math.round(Q.p) + "%")}</div>${barCol(Q.p, Q.st.c, Q.tick, 14)}<div class="nums"><span>Spese effettive <b>${eur0(Q.sp)}</b></span><span>Somma quote spese <b>${eur0(Q.q)}</b></span></div><div class="kv small"><span>${Q.sp <= Q.q ? "Hai speso meno delle quote di" : "Hai speso più delle quote di"}</span><b class="${sgn(Q.q - Q.sp)}">${eur0(Math.abs(Q.q - Q.sp))}</b></div></div>`;
 }
 
 /* ===== Dettaglio di una categoria nel periodo ===== */
