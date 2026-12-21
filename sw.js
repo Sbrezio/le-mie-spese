@@ -1,22 +1,24 @@
 /* Service worker: tiene in memoria i file dell'app, così si apre anche senza rete.
    IMPORTANTE: a ogni pubblicazione su GitHub aumenta il numero di VERSIONE,
    altrimenti i telefoni continuano a usare i file vecchi. */
-const VERSIONE = "spese-v20";
+const VERSIONE = "spese-v21";
 const FILE = [
   "./", "index.html", "style.css", "manifest.webmanifest",
   "js/calcoli.js", "js/dati.js", "js/app.js", "lib/chart.umd.min.js",
   "icons/icona-192.png", "icons/icona-512.png", "icons/icona-maskable-512.png", "icons/nuova-spesa-96.png"
 ];
 
+/* "reload": i file si prendono sempre dal sito, mai dalle copie tenute dal browser (GitHub le fa valere 10 minuti:
+   con due pubblicazioni vicine la versione nuova si riempirebbe di file vecchi) */
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(VERSIONE).then(c => c.addAll(FILE)));
+  e.waitUntil(caches.open(VERSIONE).then(c => c.addAll(FILE.map(f => new Request(f, { cache: "reload" })))));
 });
 
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSIONE && k !== "spese-caratteri").map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
-/* L'app chiede di passare alla versione nuova quando Denis tocca "Nuova versione disponibile" */
+/* L'app chiede di passare alla versione nuova quando si tocca "Nuova versione disponibile" o "Cerca aggiornamenti" */
 self.addEventListener("message", e => { if (e.data === "aggiorna") self.skipWaiting(); });
 
 self.addEventListener("fetch", e => {
@@ -37,5 +39,5 @@ self.addEventListener("fetch", e => {
   if (url.origin !== self.location.origin) return;
 
   // File dell'app: prima la copia in memoria (veloce e senza rete); index.html#nuova usa la stessa pagina
-  e.respondWith(caches.match(req, { ignoreSearch: true }).then(hit => hit || fetch(req).catch(() => caches.match("index.html"))));
+  e.respondWith(caches.open(VERSIONE).then(c => c.match(req, { ignoreSearch: true }).then(hit => hit || fetch(req).catch(() => c.match("index.html")))));
 });

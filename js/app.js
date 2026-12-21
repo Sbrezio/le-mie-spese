@@ -669,7 +669,7 @@ function viewAltro() {
   const s = UI.altro;
   if (!s) return annoHTML() + `<div class="menu">
     ${[["obj", "Obiettivi di spesa", "Tetto mensile per categoria"], ["smist", "Smistamento", "Percentuali sui conti"], ["ric", "Spese ricorrenti e PAC", "Abbonamenti, piani di accumulo"], ["tax", "Imposte e contributi", "Accantonamenti e versamenti"], ["pat", "Patrimonio", "Inizio e fine anno, indici"], ["cred", "Crediti e debiti", "Chi ti deve e chi devi"], ["carb", "Carburante", "Prezzo al litro, km al litro"], ["cat", "Categorie", "Aggiungi, rinomina, colori"], ["dati", "Impostazioni e dati", "Lordo o netto, collegamento"], ["note", "Note", noteLista().filter(n => !n.fatta).length ? noteLista().filter(n => !n.fatta).length + " da fare · appunti e modifiche" : "Appunti e modifiche da chiedere"]].map(x => `<button data-act="sub" data-v="${x[0]}"><b>${x[1]}</b><span>${x[2]}</span></button>`).join("")}
-  </div><div class="tiny muted" style="text-align:center">Versione dell&#39;app: ${VERSIONE_APP}</div>`;
+  </div><div class="row" style="justify-content:center;gap:12px"><span class="small muted">Versione dell&#39;app: ${VERSIONE_APP}</span><button type="button" data-act="cercaagg">Cerca aggiornamenti</button></div>`;
   const back = `<button class="ghost" data-act="sub" data-v="" style="align-self:flex-start">‹ Altro</button>`;
   return back + ({ obj: subObj, smist: subSmist, ric: subRic, tax: subTax, pat: subPat, cred: subCred, carb: subCarb, cat: subCat, dati: subDati, note: subNote }[s])();
 }
@@ -1128,6 +1128,7 @@ document.getElementById("view").addEventListener("click", e => {
   else if (a === "smistmese") openSmistMese(+b.dataset.y, +b.dataset.mo);
   else if (a === "godv") { UI.f = { mo: "", c: "__dv", q: "" }; go("mov"); }
   else if (a === "retry") { invia(true); }
+  else if (a === "cercaagg") { cercaAggiornamenti(b); }
   else if (a === "refresh") { aggiornaDalFoglio(true); }
   else if (a === "dropq") confirmBox("Scarto le modifiche non ancora arrivate al foglio? Dopo ricarico i dati dal foglio: quello che non era stato inviato si perde.", "Scarta", () => { svuotaCoda(); aggiornaDalFoglio(true); });
   else if (a === "unlink") confirmBox("Scollego questo dispositivo? Indirizzo, chiave e copia dei dati vengono cancellati da qui. Il Google Foglio non viene toccato." + (codaLunghezza() ? " Attenzione: ci sono " + codaLunghezza() + " modifiche non ancora inviate, che andranno perse." : ""), "Scollega", () => { scollega(); render(); });
@@ -1339,8 +1340,26 @@ window.addEventListener("hashchange", apriNuova);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && leggiCfg() && S && Date.now() - (S.agg || 0) > 5 * 60 * 1000) invia().then(() => aggiornaDalFoglio()); });
 
 /* Service worker: app disponibile anche senza rete, e avviso quando c'è una versione nuova */
+let REG = null, ultimaRicerca = 0;
+/* Pulsante in Altro: cerca una versione nuova e, se c'è, la installa subito */
+async function cercaAggiornamenti(b) {
+  if (!REG) { toast("Aggiornamenti non disponibili in questo browser"); return; }
+  const testo = b.textContent; b.disabled = true; b.textContent = "Cerco...";
+  try {
+    await REG.update();
+    const w = REG.installing || REG.waiting;
+    if (!w) { toast(`Hai già l'ultima versione (${VERSIONE_APP})`); return; }
+    b.textContent = "Scarico...";
+    const esito = await new Promise(ok => { const vedi = () => { if (w.state !== "installing") ok(w.state); }; w.addEventListener("statechange", vedi); vedi(); });
+    if (esito === "redundant") throw new Error("scaricamento non riuscito");
+    w.postMessage("aggiorna"); // poi la pagina si ricarica da sola
+    toast("Installo la versione nuova");
+  } catch (e) { toast("Ricerca non riuscita: controlla la connessione e riprova"); }
+  finally { b.disabled = false; b.textContent = testo; }
+}
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
   navigator.serviceWorker.register("sw.js").then(reg => {
+    REG = reg; ultimaRicerca = Date.now();
     const avvisa = w => {
       const b = document.getElementById("update"); b.hidden = false;
       b.onclick = () => { b.textContent = "Aggiornamento..."; w.postMessage("aggiorna"); };
@@ -1350,7 +1369,10 @@ if ("serviceWorker" in navigator && location.protocol !== "file:") {
       const w = reg.installing;
       w.addEventListener("statechange", () => { if (w.state === "installed" && navigator.serviceWorker.controller) avvisa(w); });
     });
-    setInterval(() => reg.update().catch(() => { }), 60 * 60 * 1000);
+    const cerca = () => { ultimaRicerca = Date.now(); reg.update().catch(() => { }); };
+    setInterval(cerca, 60 * 60 * 1000);
+    // Il telefono spesso tiene viva l'app in sottofondo: si cerca anche ogni volta che torna in primo piano
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - ultimaRicerca > 60 * 1000) cerca(); });
   }).catch(() => { });
   // Ricarica solo quando una versione nuova prende il posto di quella vecchia (non alla primissima installazione)
   const cera = !!navigator.serviceWorker.controller; let ricaricato = false;
