@@ -64,11 +64,10 @@ function confrontaTutto(titolo) {
     if (!b) { ok(!ab[i], `budget mese ${i + 1}: dovrebbe essere futuro`); return; }
     ["base", "qExtra", "mese", "rip", "disp", "spese", "saldo", "accTax", "versTax"].forEach(c => ok(vicino(b[c], ab[i][c]), `budget mese ${i + 1} ${c}: ${b[c]} / ${ab[i][c]}`));
   });
-  for (const [tS, tI] of [[true, false], [false, false], [true, true], [false, true]]) {
-    P(`UI.tS = ${tS}; UI.tI = ${tI};`); A(`UI.tS = ${tS}; UI.tI = ${tI};`);
-    // Con gli investimenti l'app toglie la quota investimenti (PAC + liquidità) invece di tutti gli investiti del prototipo
-    ok(vicino(P(`resultOf(yearAgg(${Y}))`) + (tI ? A(`(X => X.inv - quotaInvestimenti(X))(yearAgg(${Y}))`) : 0), A(`resultOf(yearAgg(${Y}))`)), `risultato anno con straordinarie=${tS} investimenti=${tI}`);
-    for (let mo = 1; mo <= 12; mo++) ok(vicino(P(`resultOf(monthAgg(${Y}, ${mo}))`) + (tI ? A(`(X => X.inv - quotaInvestimenti(X))(monthAgg(${Y}, ${mo}))`) : 0), A(`resultOf(monthAgg(${Y}, ${mo}))`)), `risultato mese ${mo} (${tS}, ${tI})`);
+  for (const tS of [true, false]) {
+    P(`UI.tS = ${tS}; UI.tI = false;`); A(`UI.tS = ${tS};`);
+    ok(vicino(P(`resultOf(yearAgg(${Y}))`), A(`resultOf(yearAgg(${Y}))`)), `risultato anno con straordinarie=${tS}`);
+    for (let mo = 1; mo <= 12; mo++) ok(vicino(P(`resultOf(monthAgg(${Y}, ${mo}))`), A(`resultOf(monthAgg(${Y}, ${mo}))`)), `risultato mese ${mo} (${tS})`);
   }
   P("UI.tS = true; UI.tI = false;"); A("UI.tS = true; UI.tI = false;");
   const pt = JSON.parse(P(`JSON.stringify(taxFund(${Y}))`)), at = JSON.parse(A(`JSON.stringify(taxFund(${Y}))`));
@@ -244,8 +243,8 @@ ok(inv.length > 0 && vicino(A("quotaInvestimenti(monthAgg(2026, 3))"), inv.reduc
 ok(vicino(A("quotaInvestimenti(yearAgg(2026))"), A("yearAgg(2026).months.reduce((s, M) => s + quotaInvestimenti(M), 0)")), "quota investimenti dell'anno = somma dei mesi");
 ok(A("quotaInvestimenti(monthAgg(2999, 1))") === 0, "quota investimenti: zero nei mesi futuri");
 const s0 = JSON.parse(A("JSON.stringify((({ Y, ...x }) => x)(sintesiAnno(2026, false)))")), str = A("yearAgg(2026).straord");
-ok(vicino(s0.lorde - s0.tasse, s0.nette) && vicino(s0.pac + s0.liquidita, s0.quotaInv) && vicino(s0.pac + s0.altri, s0.investiti), "sintesi: lorde - tasse = nette; PAC + liquidità = quota investimenti; PAC + altri = investiti");
-ok(vicino(s0.profitto, s0.nette - s0.spese) && vicino(s0.risparmi, s0.profitto - s0.quotaInv), "sintesi: profitto e quota risparmi");
+ok(vicino(s0.lorde - s0.tasse, s0.nette) && vicino(s0.pac + s0.liquidita, s0.quotaInv) && vicino(s0.pac + s0.oro + s0.altri, s0.investiti) && vicino(s0.quotaInv + s0.altri, s0.totInv), "sintesi: lorde - tasse = nette; PAC + liquidità = quota investimenti; quota + altri = investimenti");
+ok(vicino(s0.profitto, s0.nette - s0.spese) && vicino(s0.risparmi, s0.profitto - s0.totInv), "sintesi: profitto e quota risparmi");
 ok(vicino(s0.tasso, (1 - s0.mSpese / s0.mEnt) * 100) && vicino(s0.mRisp, s0.mEnt - s0.mSpese - s0.mInv), "sintesi: medie e tasso di risparmio");
 ok(vicino(s0.profitto - A("sintesiAnno(2026, true).profitto"), str), "sintesi: le straordinarie si tolgono solo se incluse");
 // un PAC di 100€: investiti su, liquidità giù, spese e profitto uguali
@@ -255,7 +254,11 @@ ok(vicino(s1.investiti - s0.investiti, 100) && vicino(s0.liquidita - s1.liquidit
 // oro da 200€: è un investimento pagato con i risparmi, la liquidità da investire non cambia
 A(`S.movs.push({ id: "oro1", d: "2026-03-02", t: "Oro", c: "oro", a: 200, r: "x" }); sortMovs(); invalidate();`);
 const s2 = JSON.parse(A("JSON.stringify((({ Y, ...x }) => x)(sintesiAnno(2026, false)))"));
-ok(vicino(s2.investiti - s1.investiti, 200) && vicino(s2.altri - s1.altri, 200) && vicino(s2.pac, s1.pac) && vicino(s2.liquidita, s1.liquidita) && vicino(s2.spese, s1.spese) && vicino(s2.profitto, s1.profitto), "oro: conta tra gli investimenti ma non tocca la liquidità da investire");
+ok(vicino(s2.investiti - s1.investiti, 200) && vicino(s2.oro - s1.oro, 200) && vicino(s2.totInv, s1.totInv) && vicino(s2.liquidita, s1.liquidita) && vicino(s2.risparmi, s1.risparmi) && vicino(s2.profitto, s1.profitto), "oro: resta dentro la quota risparmi, senza cambiare investimenti e liquidità");
+// Airbnb da 50€: in più rispetto alla quota investimenti, toglie dai risparmi
+A(`S.movs.push({ id: "abb1", d: "2026-03-03", t: "Airbnb", c: "airbnb", a: 50, r: "x" }); sortMovs(); invalidate();`);
+const s3 = JSON.parse(A("JSON.stringify((({ Y, ...x }) => x)(sintesiAnno(2026, false)))"));
+ok(vicino(s3.totInv - s2.totInv, 50) && vicino(s2.risparmi - s3.risparmi, 50) && vicino(s3.liquidita, s2.liquidita) && vicino(s3.profitto, s2.profitto), "altri investimenti: aumentano gli investimenti e tolgono dai risparmi, la liquidità non cambia");
 // l'inserimento automatico dallo smistamento è spento, anche per chi lo aveva attivo
 A(`S.imp.investimenti_auto_dal = "2026-09"; aggiornaStruttura();`);
 ok(A("S.imp.investimenti_auto_dal") === "" && A("aggiornaStruttura()") === false, "investimenti automatici dallo smistamento spenti una volta per tutte");

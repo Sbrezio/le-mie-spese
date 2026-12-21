@@ -1,7 +1,7 @@
 /* Interfaccia dell'app "Le mie spese": schermate, moduli, finestre, grafici. */
 "use strict";
 /* ===== Navigazione ===== */
-const UI = { tab: "ins", y: new Date().getFullYear(), mo: new Date().getMonth() + 1, inclS: false, showInv: false, lineL: true, lineN: true, lineQ: true, tS: true, tI: false, altro: null, open: {}, f: { mo: String(new Date().getMonth() + 1), c: "", q: "" }, form: null, annoSez: "sin" };
+const UI = { tab: "ins", y: new Date().getFullYear(), mo: new Date().getMonth() + 1, inclS: false, showInv: false, lineL: true, lineN: true, lineQ: true, tS: true, altro: null, open: {}, f: { mo: String(new Date().getMonth() + 1), c: "", q: "" }, form: null, annoSez: "sin" };
 let charts = [];
 function killCharts() { charts.forEach(c => { try { c.destroy(); } catch (e) { } }); charts = []; }
 function go(tab, sub) { UI.tab = tab; if (tab === "altro") UI.altro = sub || null; render(); window.scrollTo(0, 0); }
@@ -375,9 +375,9 @@ function monthPicker() {
 
 /* ===== Tabella generale (mese o anno) =====
    cols: elenco di riepiloghi (un mese, oppure 12 mesi + totale + media).
-   Le spunte decidono se straordinarie e investimenti entrano nel risultato. */
+   Ordine: spese, entrate nette, profitto o perdita, investimenti, quota risparmi (che contiene l'oro). */
 function tableToggles(lt, anno) {
-  return `<div class="row" style="gap:6px 16px">${legBtn(lt)}${anno ? "" : `<label class="chk" for="tS"><input type="checkbox" id="tS" data-act="tS" ${UI.tS ? "checked" : ""}>Conta le spese straordinarie</label>`}<label class="chk" for="tI"><input type="checkbox" id="tI" data-act="tI" ${UI.tI ? "checked" : ""}>Mostra e togli gli investimenti</label></div>`;
+  return `<div class="row" style="gap:6px 16px">${legBtn(lt)}${anno ? "" : `<label class="chk" for="tS"><input type="checkbox" id="tS" data-act="tS" ${UI.tS ? "checked" : ""}>Conta le spese straordinarie</label>`}</div>`;
 }
 function genTable(cols, opt) {
   // Nell'anno si vedono sempre entrate lorde, tasse e nette, e le straordinarie seguono la spunta in cima alla pagina
@@ -392,9 +392,9 @@ function genTable(cols, opt) {
   const oc = x => objCol ? `<td class="n">${x || ""}</td>` : "";
   const any = vals => vals.some(x => Math.abs(x) > 0.004);
   const parts = [lordo ? "entrate lorde meno imposte accantonate" : "entrate nette", "meno spese necessarie, extra e senza categoria"];
-  if (conS) parts.push("meno spese straordinarie"); if (UI.tI) parts.push("meno quota investimenti (PAC + liquidità da investire; oro e altri investimenti sono pagati dai risparmi e non si tolgono)");
-  const legT = `Risultato = ${parts.join(", ")}. Tocca una riga con la freccia per aprire o chiudere il dettaglio, tocca una categoria per vedere le spese. Le spese "Non conteggiato" sono escluse.`;
-  let h = tableToggles(legT, opt.anno) + `<div class="tblwrap"><table><thead><tr><th class="sticky">Voce</th>${head}</tr></thead><tbody>`;
+  if (conS) parts.push("meno spese straordinarie");
+  const legT = `Profitto o perdita = ${parts.join(", ")}.<br>Investimenti = mercato finanziario (quota investimenti: PAC + liquidità da investire) + altri investimenti.<br>Quota risparmi = profitto − investimenti. Contiene anche l'oro.<br>Tocca una riga con la freccia per aprire o chiudere il dettaglio, tocca una categoria per vedere le spese. Le spese "Non conteggiato" sono escluse.`;
+  let h = tableToggles(legT, opt.anno) + `<div class="tblwrap"><table class="${yearMode ? "stretta" : ""}"><thead><tr><th class="sticky">Voce</th>${head}</tr></thead><tbody>`;
   const grpRow = (id, label, cls, vals, extra) => `<tr class="g grp ${cls} ${UI.open[id] ? "open" : ""}" data-act="tog" data-g="${id}"><td class="sticky">${esc(label)}</td>${cell(vals)}${oc(extra)}</tr>`;
   const catRow = (c, vals, objV) => `<tr class="sub click" data-act="catdet" data-c="${c}" data-y="${opt.y}" data-mo="${dmo}"><td class="sticky">${esc(catLab(c))}</td>${cell(vals)}${oc(objV ? eur0(objV) : "")}</tr>`;
   const sumObj = gs => eur0(S.cats.filter(c => gs.includes(c.g)).reduce((s, c) => s + (S.obj[c.id] || 0), 0));
@@ -428,21 +428,32 @@ function genTable(cols, opt) {
     h += grpRow("tax", "Imposte accantonate", "sub gtax", cols.map((A, i) => v(i, -A.taxAcc)));
     if (UI.open.tax) h += `<tr class="sub sub2 info click" data-act="catdet" data-c="tasse" data-y="${opt.y}" data-mo="${dmo}"><td class="sticky">Versate (tocca per vedere quando)</td>${cell(cols.map((A, i) => v(i, A.tax)))}${oc("")}</tr>`;
   }
-  // 3. Investimenti, solo con la spunta: quota complessiva; con un tocco PAC, liquidità e (informativo) oro e altri pagati dai risparmi
-  if (UI.tI) {
-    h += grpRow("inv", "Investimenti (quota)", "ginv", cols.map((A, i) => v(i, quotaInvestimenti(A))));
-    if (UI.open.inv) {
-      const cv = cols.map((A, i) => v(i, investitiPac(A))); if (any(cv)) h += catRow(CAT_PAC, cv, 0);
-      const liqV = cols.map((A, i) => v(i, quotaInvestimenti(A) - investitiPac(A)));
-      if (any(liqV)) h += `<tr class="sub info"><td class="sticky">💧 Liquidità da investire (non è una spesa)</td>${cell(liqV)}${oc("")}</tr>`;
-      catsOf("inv").filter(c => c.id !== CAT_PAC).forEach(c => { const cv = cols.map((A, i) => v(i, A.cat[c.id] || 0)); if (any(cv)) h += catRow(c.id, cv, 0).replace('<td class="sticky">' + esc(catLab(c.id)), '<td class="sticky">' + esc(catLab(c.id)) + " (dai risparmi, informativo)").replace('class="sub click"', 'class="sub info click"'); });
-    }
-  }
   // crediti (informativo)
   const creV = cols.map((A, i) => v(i, A.cre));
   if (any(creV)) h += `<tr class="sub info click" data-act="catdet" data-c="cred" data-y="${opt.y}" data-mo="${dmo}"><td class="sticky">🤝 Crediti verso altri (informativo)</td>${cell(creV)}${oc("")}</tr>`;
   const res = cols.map((A, i) => v(i, resultOf(A, conS)));
-  h += `<tr class="gres"><td class="sticky">Risultato: profitto o perdita</td>${res.map(x => `<td class="n ${sgn(x)}">${fmt(x)}</td>`).join("")}${oc("")}</tr>`;
+  const cellS = vals => vals.map(x => `<td class="n ${sgn(x)}">${fmt(x)}</td>`).join("");
+  h += `<tr class="gres"><td class="sticky">Profitto o perdita</td>${cellS(res)}${oc("")}</tr>`;
+  // 3. Investimenti: mercato finanziario (PAC + liquidità da investire) e altri investimenti
+  const vals = f => cols.map((A, i) => v(i, f(A)));
+  const liv2 = riga => riga.replace('class="sub ', 'class="sub sub2 ');
+  h += grpRow("inv", "Investimenti", "ginv", vals(totInvestimenti));
+  if (UI.open.inv) {
+    h += grpRow("mercf", "Mercato finanziario", "sub", vals(quotaInvestimenti));
+    if (UI.open.mercf) {
+      const pacV = vals(investitiPac), liqV = vals(A => quotaInvestimenti(A) - investitiPac(A));
+      if (any(pacV)) h += liv2(catRow(CAT_PAC, pacV, 0)).replace(esc(catLab(CAT_PAC)), "📈 PAC");
+      if (any(liqV)) h += `<tr class="sub sub2 info"><td class="sticky">💧 Liquidità da investire</td>${cell(liqV)}${oc("")}</tr>`;
+    }
+    catsOf("inv").filter(c => c.id !== CAT_PAC && c.id !== CAT_ORO).forEach(c => { const cv = vals(A => A.cat[c.id] || 0); if (any(cv)) h += catRow(c.id, cv, 0); });
+  }
+  // 4. Quota risparmi: quello che resta; dentro c'è anche l'oro
+  const rispV = cols.map((A, i) => v(i, resultOf(A, conS) - totInvestimenti(A))), oroV = vals(investitiOro);
+  h += `<tr class="g grp gent ${UI.open.risp ? "open" : ""}" data-act="tog" data-g="risp"><td class="sticky">Quota risparmi</td>${cellS(rispV)}${oc("")}</tr>`;
+  if (UI.open.risp) {
+    if (any(oroV)) h += catRow(CAT_ORO, oroV, 0);
+    h += `<tr class="sub"><td class="sticky">🏦 Risparmi sul conto</td>${cell(rispV.map((x, i) => x - oroV[i]))}${oc("")}</tr>`;
+  }
   h += `</tbody></table></div>`;
   return h;
 }
@@ -520,29 +531,31 @@ function annoSintesi(y) {
   const conS = UI.inclS, D = sintesiAnno(y, conS), Y = D.Y;
   const r = (nome, v, cls, col) => `<div class="${cls || ""}"><span>${nome}</span><b class="${col || ""}">${v === "" ? "" : eur0(v)}</b></div>`;
   const tas = D.tasso == null ? "-" : D.tasso.toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "%";
-  return `<section class="card"><h2>Sintesi ${y} ${legBtn(`<b>Tasse da versare</b>: la percentuale del conto imposte, sulle sole entrate tassate.<br><b>Quota investimenti</b>: quanto lo smistamento manda ai conti segnati "Invest.".<br><b>Investiti nei PAC</b>: i movimenti della categoria Mercati finanziari, pagati con la quota investimenti.<br><b>Liquidità da investire</b>: quota investimenti − PAC. Non è una spesa.<br><b>Profitto o perdita</b>: entrate nette − spese${conS ? " − straordinarie" : ""}.<br><b>Quota risparmi</b>: profitto − quota investimenti. È quello che ti è rimasto davvero: può essere diverso dalla quota che lo smistamento manda al conto risparmi.<br><b>Usati per oro e altri investimenti</b>: oro, Airbnb e gli altri investimenti fuori dai PAC, pagati con i risparmi.`)}</h2>
+  return `<section class="card"><h2>Sintesi ${y} ${legBtn(`<b>Tasse da versare</b>: la percentuale del conto imposte, sulle sole entrate tassate.<br><b>Profitto o perdita</b>: entrate nette − spese${conS ? " − straordinarie" : ""}.<br><b>Investimenti</b>: mercato finanziario + altri investimenti.<br><b>Mercato finanziario</b>: la quota che lo smistamento manda ai conti segnati "Invest.". Una parte è già nei PAC (categoria Mercati finanziari), il resto è liquidità da investire, che non è una spesa.<br><b>Altri investimenti</b>: Airbnb, cripto e altro, in più rispetto alla quota.<br><b>Quota risparmi</b>: profitto − investimenti. Contiene anche l'oro. Può essere diversa dalla quota che lo smistamento manda al conto risparmi.`)}</h2>
     <div class="sint">
       ${r("Entrate lorde", D.lorde, "", "pos")}
       ${r("Tasse da versare", D.tasse)}
       ${r("Entrate nette", D.nette, "tot", "pos")}
-      ${r("Quota investimenti", D.quotaInv)}
-      ${r("Investiti nei PAC", D.pac, "sub")}
-      ${r("Liquidità da investire", D.liquidita, "sub", D.liquidita < -0.004 ? "neg" : "")}
       ${r("Spese (necessarie + extra)", Y.spese)}
       ${r("Necessarie", Y.nec, "sub")}
       ${r("Extra", Y.ext, "sub")}
       ${Y.nc ? r("Senza categoria", Y.nc, "sub") : ""}
       ${r("Spese straordinarie", conS ? Y.straord : "")}
       ${r("Profitto o perdita", D.profitto, "tot", sgn(D.profitto))}
+      ${r("Investimenti", D.totInv, "tot")}
+      ${r("Mercato finanziario", D.quotaInv, "sub")}
+      ${r("PAC", D.pac, "sub sub2")}
+      ${r("Liquidità da investire", D.liquidita, "sub sub2", D.liquidita < -0.004 ? "neg" : "")}
+      ${D.altri ? r("Altri investimenti", D.altri, "sub") : ""}
       ${r("Quota risparmi", D.risparmi, "tot", sgn(D.risparmi))}
-      ${D.altri ? r("di cui usati per oro e altri investimenti", D.altri, "sub") : ""}
+      ${D.oro ? r("Oro", D.oro, "sub") + r("Risparmi sul conto", D.risparmi - D.oro, "sub", D.risparmi - D.oro < -0.004 ? "neg" : "") : ""}
     </div></section>
   <section class="card"><h2>Medie mensili ${legBtn(`Totali dell'anno divisi per i mesi con almeno un movimento (${D.n}). Il mese in corso conta come mese intero: finché non è finito le medie sono provvisorie.`)}</h2>
     <div class="sint">
       ${r("Entrate nette", D.mEnt)}
       ${r("Spese" + (conS ? " (straordinarie comprese)" : ""), D.mSpese)}
-      ${r("Investimenti (quota)", D.mInv)}
-      ${r("di cui investiti nei PAC", D.mInvestiti, "sub")}
+      ${r("Investimenti", D.mInv)}
+      ${r("di cui PAC", D.mInvestiti, "sub")}
       ${r("Risparmi", D.mRisp, "", sgn(D.mRisp))}
     </div></section>
   <section class="card"><div class="row between"><h2>Tasso di risparmio ${legBtn(`1 − (media spese / media entrate nette). È la parte delle entrate nette che non spendi: comprende sia gli investimenti sia i risparmi.`)}</h2><span class="big ${sgn(D.tasso)}">${tas}</span></div></section>`;
@@ -589,7 +602,7 @@ function annoAnalisi(y) {
 function dettaglioMese(i) {
   const box = document.getElementById("chDet"); if (!box) return;
   if (i == null || (!box.hidden && box.dataset.i === String(i))) { box.hidden = true; box.innerHTML = ""; return; }
-  const A = monthAgg(UI.y, i + 1), b = budgetYear(UI.y)[i], ris = resultOf(A, UI.inclS, false);
+  const A = monthAgg(UI.y, i + 1), b = budgetYear(UI.y)[i], ris = resultOf(A, UI.inclS);
   const r = (l, v, cls) => `<span>${l}</span><b class="${cls || ""}">${eur(v)}</b>`;
   box.dataset.i = i; box.hidden = false;
   box.innerHTML = `<div class="row between"><h3>${MESI[i]} ${UI.y}</h3><button type="button" class="ghost chiudi" data-act="chx" aria-label="Chiudi i dettagli">✕</button></div>
@@ -706,7 +719,7 @@ function subSmist() {
     ${S.acc.map(a => `<tr><td><input value="${esc(a.n)}" data-acc="${a.id}" data-k="n" aria-label="Nome conto" style="min-width:150px"></td><td class="n"><input style="width:70px;text-align:right" inputmode="decimal" value="${pv(a).p}" data-acc="${a.id}" data-k="p" aria-label="Percentuale" ${dis}></td><td class="n"><input style="width:84px;text-align:right" inputmode="decimal" value="${pv(a).fix || 0}" data-acc="${a.id}" data-k="fix" aria-label="Correzione fissa" ${dis}></td><td><input type="radio" name="spacc" data-acc="${a.id}" data-k="spesa" ${a.spesa ? "checked" : ""} aria-label="Conto per le spese"></td><td><input type="radio" name="taxacc" data-acc="${a.id}" data-k="tasse" ${a.tasse ? "checked" : ""} aria-label="Conto per le imposte"></td><td><input type="checkbox" data-flag="conti_investimento" data-id="${a.id}" ${isInvestimento(a.id) ? "checked" : ""} aria-label="Conto di investimento"></td><td><input type="checkbox" data-flag="conti_risparmio" data-id="${a.id}" ${isRisparmio(a.id) ? "checked" : ""} aria-label="Conto di risparmio"></td><td><button class="ghost danger" data-act="accdel" data-id="${a.id}" aria-label="Elimina conto">Elimina</button></td></tr>`).join("")}
     </tbody></table></div>
     <div class="row between"><b class="${sum === 100 ? "pos" : "neg"}">Totale ${String(sum).replace(".", ",")}%</b><button data-act="accadd">+ Aggiungi conto</button></div>
-    ${contiCon("conti_investimento").length ? `<div class="small muted"><b>Quota investimenti:</b> è quanto va ogni mese sui conti segnati "Invest.". Gli investimenti veri (PAC, oro) li inserisci tu, anche in automatico da Altro, Spese ricorrenti e PAC. La differenza è la "liquidità da investire", che non conta come spesa.</div>` : ""}
+    ${contiCon("conti_investimento").length ? `<div class="small muted"><b>Quota investimenti:</b> è quanto va ogni mese sui conti segnati "Invest.". I PAC li inserisci tu, anche in automatico da Altro, Spese ricorrenti e PAC. La differenza è la "liquidità da investire", che non conta come spesa.</div>` : ""}
     <label for="ripIni">Bilancio di partenza di gennaio ${UI.y} (ogni anno riparte da qui; di solito 0)<input id="ripIni" inputmode="decimal" value="${ripAnno(UI.y)}" data-k="ripIni"></label>
     <label for="nomeAv">Dove sposti a fine mese quello che avanza sul conto spese<input id="nomeAv" value="${esc(nomeAvanzi())}" data-k="nomeAv" placeholder="es. Prepagata"></label>
     <label for="prepIni">Saldo di ${esc(nomeAvanzi())} a inizio ${UI.y} (non cambia il budget: serve a calcolare il saldo previsto)<input id="prepIni" inputmode="decimal" value="${prepIni(UI.y)}" data-k="prepIni"></label>
@@ -764,18 +777,19 @@ function openNota(id) {
 }
 
 /* ===== Anno: investimenti e risparmi (separati dalle spese) =====
-   Totale investimenti = PAC + liquidità da investire + oro e altri investimenti (questi ultimi pagati con i risparmi,
-   quindi tolti da Tot Risparmi). Si apre con un tocco per vedere il dettaglio. Ultima colonna: media mensile. */
+   Totale investimenti = mercato finanziario (PAC + liquidità da investire) + altri investimenti.
+   Tot Risparmi = quota del conto risparmi − altri investimenti; dentro c'è anche l'oro. Ultima colonna: media mensile. */
 function invRisparmiHTML(y) {
   const now = new Date(); const ultimo = y < now.getFullYear() ? 12 : y > now.getFullYear() ? 0 : now.getMonth() + 1;
   const mesi = Array.from({ length: 12 }, (_, i) => i + 1);
   const Y = yearAgg(y); const inv = catsOf("inv").filter(c => Y.cat[c.id]);
   const risp = contiCon("conti_risparmio").map(id => S.acc.find(a => a.id === id)).filter(Boolean);
-  const valQuota = Y.months.map(A => quotaInvestimenti(A)), valAltri = Y.months.map(A => investitiAltri(A));
+  const valQuota = Y.months.map(A => quotaInvestimenti(A)), valAltri = Y.months.map(A => investitiAltri(A)), valOro = Y.months.map(A => investitiOro(A));
   const valLiq = valQuota.map((q, i) => q - investitiPac(Y.months[i]));
   const valTotInv = valQuota.map((q, i) => q + valAltri[i]);
   const valRisp = risp.map(a => mesi.map(mo => mo <= ultimo ? quotaConto(y, mo, a.id) : 0));
-  const totRisp = mesi.map((_, i) => valRisp.reduce((s, r) => s + r[i], 0) - valAltri[i]);
+  // Senza un conto di risparmio indicato, nei risparmi si vede solo l'oro
+  const totRisp = mesi.map((_, i) => risp.length ? valRisp.reduce((s, r) => s + r[i], 0) - valAltri[i] : valOro[i]);
   const tot = mesi.map((_, i) => valTotInv[i] + totRisp[i]);
   const nMedia = Y.nMesi;
   let cum = 0; const prog = tot.map((x, i) => i < ultimo ? (cum += x) : null);
@@ -786,12 +800,17 @@ function invRisparmiHTML(y) {
   const gruppo = (id, nome, vals, cls) => riga(nome, vals, `g grp ${cls} ${UI.open[id] ? "open" : ""}`, true, undefined, `data-act="tog" data-g="${id}"`);
   const breve = a => esc(a.n.replace(/\s*\(.*?\)\s*/g, " ").trim() || a.n);
   if (!valQuota.some(v => v) && !inv.length && !risp.length) return "";
-  const nomeRisp = `Tot Risparmi (${risp.map(breve).join(", ")})`;
-  return `<section class="card"><h2>Investimenti e risparmi ${legBtn(`Soldi messi da parte, separati dalle spese. Totale investimenti = quota che lo smistamento manda ai conti segnati "Invest." (una parte è già nei PAC, il resto è liquidità da investire) + oro e altri investimenti. Oro e altri investimenti sono pagati con i risparmi: non toccano la liquidità da investire e sono tolti da Tot Risparmi. Risparmi = quota che lo smistamento manda ai conti segnati "Risparmi", meno oro e altri investimenti. Media = totale diviso per i mesi con almeno un movimento (${nMedia}). Tocca "Totale investimenti" per aprire o chiudere il dettaglio.`)}</h2>
-    <div class="tblwrap"><table><thead><tr><th class="sticky">Voce</th>${MESI3.map(m => `<th class="n">${m}</th>`).join("")}<th class="n">Totale</th><th class="n">Media</th></tr></thead><tbody>
+  const nomeRisp = "Tot Risparmi" + (risp.length ? ` (${risp.map(breve).join(", ")})` : ""), haOro = valOro.some(x => Math.abs(x) > 0.004);
+  const rigaCat = (id, nome, cls) => riga(nome || esc(catLab(id)), Y.months.map(A => A.cat[id] || 0), cls + " click", false, undefined, `data-act="catdet" data-c="${id}" data-y="${y}" data-mo=""`);
+  return `<section class="card"><h2>Investimenti e risparmi ${legBtn(`Soldi messi da parte, separati dalle spese. Totale investimenti = mercato finanziario + altri investimenti. Mercato finanziario = quota che lo smistamento manda ai conti segnati "Invest.": una parte è già nei PAC, il resto è liquidità da investire. Tot Risparmi = quota che lo smistamento manda ai conti segnati "Risparmi", meno gli altri investimenti. Contiene anche l'oro: il resto sono i risparmi sul conto. Media = totale diviso per i mesi con almeno un movimento (${nMedia}). Tocca una riga con la freccia per aprire o chiudere il dettaglio.`)}</h2>
+    <div class="tblwrap"><table class="stretta"><thead><tr><th class="sticky">Voce</th>${MESI3.map(m => `<th class="n">${m}</th>`).join("")}<th class="n">Totale</th><th class="n">Media</th></tr></thead><tbody>
     ${gruppo("invd", "Totale investimenti", valTotInv, "ginv")}
-    ${UI.open.invd ? inv.map(c => riga(esc(catLab(c.id)), Y.months.map(A => A.cat[c.id] || 0), "sub click", false, undefined, `data-act="catdet" data-c="${c.id}" data-y="${y}" data-mo=""`)).join("") + riga("💧 Liquidità da investire", valLiq, "sub") : ""}
-    ${risp.length === 1 ? riga(nomeRisp, totRisp, "gent", true) : risp.length ? gruppo("rispd", nomeRisp, totRisp, "gent") + (UI.open.rispd ? risp.map((a, i) => riga(esc(a.n), valRisp[i], "sub")).join("") + (valAltri.some(v => Math.abs(v) > 0.004) ? riga("− oro e altri investimenti", valAltri.map(v => -v), "sub") : "") : "") : ""}
+    ${UI.open.invd ? gruppo("mercfd", "Mercato finanziario", valQuota, "sub")
+      + (UI.open.mercfd ? (Y.cat[CAT_PAC] ? rigaCat(CAT_PAC, "📈 PAC", "sub sub2") : "") + riga("💧 Liquidità da investire", valLiq, "sub sub2") : "")
+      + inv.filter(c => c.id !== CAT_PAC && c.id !== CAT_ORO).map(c => rigaCat(c.id, "", "sub")).join("") : ""}
+    ${risp.length || haOro ? gruppo("rispd", nomeRisp, totRisp, "gent") : ""}
+    ${UI.open.rispd && (risp.length || haOro) ? (haOro ? rigaCat(CAT_ORO, "", "sub") : "") + (risp.length ? riga("🏦 Risparmi sul conto", totRisp.map((x, i) => x - valOro[i]), "sub") : "")
+      + (risp.length > 1 ? risp.map((a, i) => riga(esc(a.n) + " (quota dello smistamento)", valRisp[i], "sub sub2 info")).join("") : "") : ""}
     ${riga("Totale messo da parte", tot, "gres", true)}
     ${riga("Progressivo da inizio anno", prog, "sub", false, prog.filter(v => v != null).pop() || 0, "", true)}
     </tbody></table></div></section>`;
@@ -1170,7 +1189,7 @@ document.getElementById("view").addEventListener("keydown", e => { if (e.key ===
 document.getElementById("view").addEventListener("change", e => {
   const el = e.target;
   if (el.dataset.act === "inclS") { UI.inclS = el.checked; invalidate(); const sy = window.scrollY; render(); window.scrollTo(0, sy); return; }
-  if (["showInv", "lineL", "lineN", "lineQ", "tS", "tI"].includes(el.dataset.act)) { UI[el.dataset.act] = el.checked; const sy = window.scrollY; render(); window.scrollTo(0, sy); return; }
+  if (["showInv", "lineL", "lineN", "lineQ", "tS"].includes(el.dataset.act)) { UI[el.dataset.act] = el.checked; const sy = window.scrollY; render(); window.scrollTo(0, sy); return; }
   if (el.dataset.flt) { const k = el.dataset.flt; if (k === "y") UI.y = +el.value; else UI.f[k] = el.value; render(); return; }
   if (el.dataset.obj) { const v = parseNum(el.value); if (isNaN(v) || v <= 0) delete S.obj[el.dataset.obj]; else S.obj[el.dataset.obj] = r2(v); persist(); render(); return; }
   if (el.dataset.acc) {

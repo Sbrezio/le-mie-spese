@@ -165,12 +165,14 @@ function ripNonTassate(tpPct) {
 /* ===== Investimenti e risparmi dallo smistamento =====
    In Impostazioni: conti_investimento e conti_risparmio (elenchi di id dei conti).
    Quota investimenti = quanto lo smistamento manda ai conti di investimento.
-   Investiti nei PAC = categoria "Mercati finanziari": sono pagati con la quota investimenti.
-   Liquidità da investire = quota investimenti − PAC: non è una spesa.
-   Oro, Airbnb e gli altri investimenti sono pagati con i risparmi: non toccano la liquidità da investire. */
-const CAT_PAC = "merc";
+   Investimenti = mercato finanziario (la quota investimenti: PAC + liquidità da investire) + altri investimenti (Airbnb, cripto...), che sono in più.
+   PAC = categoria "Mercati finanziari". Liquidità da investire = quota investimenti − PAC: non è una spesa.
+   Quota risparmi = profitto − investimenti. L'oro è pagato con i risparmi e resta contato lì dentro. */
+const CAT_PAC = "merc", CAT_ORO = "oro";
 function investitiPac(A) { return A.cat[CAT_PAC] || 0; }
-function investitiAltri(A) { return A.inv - investitiPac(A); }
+function investitiOro(A) { return A.cat[CAT_ORO] || 0; }
+function investitiAltri(A) { return A.inv - investitiPac(A) - investitiOro(A); }
+function totInvestimenti(A) { return quotaInvestimenti(A) + investitiAltri(A); }
 function contiCon(chiave) { return (S.imp[chiave] || "").split(",").map(x => x.trim()).filter(Boolean); }
 function isInvestimento(id) { return contiCon("conti_investimento").includes(id); }
 function isRisparmio(id) { return contiCon("conti_risparmio").includes(id); }
@@ -387,18 +389,17 @@ function fuelStats(y) {
 function kmDue() { if (!cat("carb")) return false; const km = S.km.slice().sort((a, b) => a.d < b.d ? -1 : 1); const last = km[km.length - 1]; if (!last) return true; return (Date.now() - new Date(last.d + "T12:00:00").getTime()) / 864e5 > 90; }
 
 /* ===== Risultato, imposte, quote dell'anno, patrimonio ===== */
-/* conI = togli anche la quota investimenti (PAC + liquidità da investire) */
-function resultOf(A, conS = UI.tS, conI = UI.tI) {
-  return A.ent - A.taxAcc - A.spese - (conS ? A.straord : 0) - (conI ? quotaInvestimenti(A) : 0);
+function resultOf(A, conS = UI.tS) {
+  return A.ent - A.taxAcc - A.spese - (conS ? A.straord : 0);
 }
 /* Sintesi dell'anno. conS = conta anche le spese straordinarie */
 function sintesiAnno(y, conS) {
   const Y = yearAgg(y); const nette = Y.ent - Y.taxAcc; const spese = Y.spese + (conS ? Y.straord : 0);
   const quotaInv = Y.months.reduce((s, A) => s + quotaInvestimenti(A), 0);
-  const profitto = nette - spese, risparmi = profitto - quotaInv; const n = Y.nMesi;
-  const pac = investitiPac(Y), altri = investitiAltri(Y);
-  return { Y, lorde: Y.ent, tasse: Y.taxAcc, nette, quotaInv, investiti: Y.inv, pac, altri, liquidita: quotaInv - pac, spese, profitto, risparmi, n,
-    mEnt: nette / n, mSpese: spese / n, mInv: quotaInv / n, mInvestiti: pac / n, mRisp: risparmi / n, tasso: nette > 0 ? (1 - spese / nette) * 100 : null };
+  const profitto = nette - spese, totInv = totInvestimenti(Y), risparmi = profitto - totInv; const n = Y.nMesi;
+  const pac = investitiPac(Y), oro = investitiOro(Y), altri = investitiAltri(Y);
+  return { Y, lorde: Y.ent, tasse: Y.taxAcc, nette, quotaInv, investiti: Y.inv, totInv, pac, oro, altri, liquidita: quotaInv - pac, spese, profitto, risparmi, n,
+    mEnt: nette / n, mSpese: spese / n, mInv: totInv / n, mInvestiti: pac / n, mRisp: risparmi / n, tasso: nette > 0 ? (1 - spese / nette) * 100 : null };
 }
 function taxFund(y) {
   const B = budgetYear(y); let acc = 0, vers = 0; const rows = [];
