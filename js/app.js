@@ -684,18 +684,18 @@ function avgCat(id) { const M = avgMonths().months; return M.length ? M.reduce((
 /* Obiettivo proposto: media mensile più 10%, arrotondata alla decina superiore */
 function propObj(id) { const a = avgCat(id); return a > 0 ? Math.ceil(a * 1.1 / 10) * 10 : 0; }
 function subObj() {
-  const am = avgMonths();
-  let h = `<section class="card"><h2>Obiettivi di spesa mensili</h2><div class="small muted">Il tetto massimo che vuoi rispettare ogni mese. Nell'anno vale per 12. La media è calcolata sui mesi chiusi del ${am.y} (${am.months.length}).</div>
+  const am = avgMonths(); const P = yearAgg(UI.y - 1); const prima = id => P.cat[id] || 0; const cifra = x => x ? eur0(x) : "-";
+  let h = `<section class="card"><h2>Obiettivi di spesa ${UI.y}</h2><div class="small muted">Scrivi quanto vuoi spendere al massimo <b>in tutto l'anno</b>: l'obiettivo mensile si calcola da solo (annuale diviso 12). La spesa del ${UI.y - 1} è il riferimento, senza le spese straordinarie${P.n ? "" : ` (per il ${UI.y - 1} non ci sono movimenti)`}. La media è calcolata sui mesi chiusi del ${am.y} (${am.months.length}).</div>
     <button data-act="objprop" style="align-self:flex-start">Proponi dalla media</button>`;
   for (const g of ["nec", "ext"]) {
-    h += `<h3>${esc(gname(g))}</h3><div class="tblwrap"><table><thead><tr><th>Categoria</th><th class="n">Media mensile</th><th class="n">Obiettivo</th></tr></thead><tbody>`;
-    h += catsOf(g).map(c => `<tr><td>${c.e} ${esc(c.n)}</td><td class="n muted">${eur0(avgCat(c.id))}</td><td class="n"><input style="width:96px;text-align:right" inputmode="decimal" data-obj="${c.id}" value="${S.obj[c.id] || ""}" aria-label="Obiettivo ${esc(c.n)}"></td></tr>`).join("");
+    h += `<h3>${esc(gname(g))}</h3><div class="tblwrap"><table class="objtab"><thead><tr><th>Categoria</th><th class="n">Spesa ${UI.y - 1}</th><th class="n">Obiettivo annuale</th><th class="n">Obiettivo mensile</th><th class="n">Media mensile</th></tr></thead><tbody>`;
+    h += catsOf(g).map(c => `<tr><td>${c.e} ${esc(c.n)}</td><td class="n">${cifra(prima(c.id))}</td><td class="n"><input inputmode="decimal" data-obj="${c.id}" value="${S.obj[c.id] ? String(objAnnuo(c.id)).replace(".", ",") : ""}" aria-label="Obiettivo annuale ${esc(c.n)}"></td><td class="n">${S.obj[c.id] ? eur(S.obj[c.id], Number.isInteger(r2(S.obj[c.id])) ? 0 : 2) : "-"}</td><td class="n muted">${eur0(avgCat(c.id))}</td></tr>`).join("");
     const tot = catsOf(g).reduce((s, c) => s + (S.obj[c.id] || 0), 0);
-    h += `<tr class="tot"><td>Totale</td><td></td><td class="n">${eur0(tot)}</td></tr></tbody></table></div>`;
+    h += `<tr class="tot"><td>Totale</td><td class="n">${cifra(catsOf(g).reduce((s, c) => s + prima(c.id), 0))}</td><td class="n">${eur0(tot * 12)}</td><td class="n">${eur0(tot)}</td><td class="n muted">${eur0(catsOf(g).reduce((s, c) => s + avgCat(c.id), 0))}</td></tr></tbody></table></div>`;
   }
   const all = S.cats.filter(c => c.g === "nec" || c.g === "ext").reduce((s, c) => s + (S.obj[c.id] || 0), 0);
   const spA = spendAcc(); const Y = yearAgg(new Date().getFullYear()); const stipMed = (Y.cat.stip || 0) / Y.nMesi;
-  h += `<div class="banner">Somma degli obiettivi: <b class="num">${eur0(all)}</b> al mese (${eur0(all * 12)} all'anno). Con lo stipendio fisso medio (${eur0(stipMed)}) il conto spese riceve circa <b class="num">${eur0(stipMed * spA.p / 100)}</b> al mese.</div></section>`;
+  h += `<div class="banner">Somma degli obiettivi: <b class="num">${eur0(all * 12)}</b> all'anno (${eur0(all)} al mese). Con lo stipendio fisso medio (${eur0(stipMed)}) il conto spese riceve circa <b class="num">${eur0(stipMed * spA.p / 100)}</b> al mese.</div></section>`;
   return h;
 }
 /* Mese da cui valgono le percentuali standard cambiate oggi: il mese dopo (o gennaio dell'anno scelto, se è più avanti) */
@@ -1198,7 +1198,7 @@ document.getElementById("view").addEventListener("change", e => {
   if (el.dataset.act === "inclS") { UI.inclS = el.checked; invalidate(); const sy = window.scrollY; render(); window.scrollTo(0, sy); return; }
   if (["showInv", "lineL", "lineN", "lineQ", "tS"].includes(el.dataset.act)) { UI[el.dataset.act] = el.checked; const sy = window.scrollY; render(); window.scrollTo(0, sy); return; }
   if (el.dataset.flt) { const k = el.dataset.flt; if (k === "y") UI.y = +el.value; else UI.f[k] = el.value; render(); return; }
-  if (el.dataset.obj) { const v = parseNum(el.value); if (isNaN(v) || v <= 0) delete S.obj[el.dataset.obj]; else S.obj[el.dataset.obj] = r2(v); persist(); render(); return; }
+  if (el.dataset.obj) { const v = parseNum(el.value); if (isNaN(v) || v <= 0) delete S.obj[el.dataset.obj]; else S.obj[el.dataset.obj] = v / 12; persist(); render(); return; } // si scrive l'annuale, si salva il mensile
   if (el.dataset.acc) {
     const acc = S.acc.find(x => x.id === el.dataset.acc); const k = el.dataset.k;
     if (k === "spesa") S.acc.forEach(x => x.spesa = x.id === acc.id);

@@ -105,9 +105,11 @@ function taxP(y, mo) { const t = taxAcc(y, mo); return (t ? +t.p : 30) / 100; }
 function objFor(y) {
   const s = S.imp["obiettivi_" + y]; const base = S.objBase || S.obj || {};
   if (!s) return Object.assign({}, base);
-  const r = {}; s.split(",").forEach(x => { const [id, v] = x.split(":"); const n = parseNum(v); if (id && n > 0) r[id] = n; }); return r;
+  const r = {}; s.split(",").forEach(x => { const [id, v] = x.split(":"); const n = Number(v); if (id && n > 0) r[id] = n; }); return r;
 }
-const serObj = o => Object.keys(o).filter(k => o[k] > 0).sort().map(k => k + ":" + r2(o[k])).join(",");
+/* L'obiettivo salvato è mensile ma si scrive annuale: 4 decimali fissi, così annuale / 12 x 12 torna esatto */
+const serObj = o => Object.keys(o).filter(k => o[k] > 0).sort().map(k => k + ":" + (Number.isInteger(o[k]) ? o[k] : o[k].toFixed(4))).join(",");
+const objAnnuo = id => r2((S.obj[id] || 0) * 12);
 const LORDO = () => (S.imp.mostra_lordo || "SI") !== "NO";
 /* Impostazioni per anno (scheda Impostazioni del foglio) */
 function impNum(k) { const v = parseNum(S.imp[k]); return isNaN(v) ? null : v; }

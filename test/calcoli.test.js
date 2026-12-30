@@ -288,6 +288,16 @@ ok(A("quotaUguale(90, 2)") === 30 && A("quotaUguale(100, 2)") === 33.33 && A("qu
 app.__r = { id: "v", data: "2026-03-01", descrizione: "x", categoria: "risto", importo: 50, quota_mia: 20, divisa_tipo: "credito", persona: "Mario", credito_saldato: "" };
 ok(A(`(() => { const m = rigaInMov(__r); return !m.sh.pp && movInRiga(m).persona === "Mario" && persone(m)[0].a === 30; })()`), "spese divise già inserite con una persona: restano come sono");
 
+/* ---------- Obiettivo annuale ---------- */
+A(`S = JSON.parse(JSON.stringify(__stato)); invalidate();`);
+for (const annuo of [500, 1000, 493.5, 12345.67, 1200, 1, 0.5]) {
+  A(`S.obj = { risto: ${annuo} / 12 }; S.imp.obiettivi_2027 = serObj(S.obj); S.obj = objFor(2027);`);
+  ok(A('objAnnuo("risto")') === annuo, "obiettivo annuale " + annuo + ": dopo il salvataggio torna uguale (" + A('objAnnuo("risto")') + ")");
+  const letto = A("parseNum(S.imp.obiettivi_2027.split(':')[1])");
+  ok(Math.abs(letto - annuo / 12) < 0.001, "obiettivo annuale " + annuo + ": leggibile anche dalle versioni precedenti dell'app");
+}
+A(`S.imp.obiettivi_2027 = "risto:41.67"; `); ok(A("objFor(2027).risto") === 41.67, "obiettivi già salvati (2 decimali): letti come prima");
+
 /* ---------- Coda delle modifiche ---------- */
 console.log("8. Coda delle modifiche (unione)");
 const u = JSON.parse(A(`JSON.stringify(unisciModifiche({ aggiungi: [{ id: "a", v: 1 }], modifica: [{ id: "b", v: 1 }], elimina: [] }, { aggiungi: [], modifica: [{ id: "a", v: 2 }, { id: "b", v: 2 }], elimina: ["c"] }))`));
