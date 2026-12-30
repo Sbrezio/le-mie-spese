@@ -3,6 +3,8 @@
 App web installabile (PWA) per registrare le spese, controllare il budget del mese e analizzare l'anno.
 Funziona su telefono Android (installata da Chrome) e su computer (Chrome o Edge), anche senza rete.
 
+Come si usa, spiegato in parole semplici: [GUIDA.md](GUIDA.md).
+
 ## Come è fatta
 
 | Pezzo | Dove | Cosa fa |

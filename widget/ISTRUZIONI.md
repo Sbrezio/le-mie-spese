@@ -7,7 +7,7 @@ La prima voce dell'elenco, "Scegli dopo", salva la spesa con la categoria propos
 Senza rete il widget avvisa e **non** salva: in quel caso usa la scorciatoia "Nuova spesa" dell'app, che salva e invia dopo.
 
 ## Configurazione (una volta sola)
-1. Installa **HTTP Shortcuts** dal Play Store.
+1. Installa **HTTP Request Shortcuts** (di Roland Meyer) dal Play Store.
 2. Crea due variabili di tipo **Valore statico / Static variable**:
    - `spese_ponte_url` = indirizzo dell'App web del ponte (finisce con `/exec`)
    - `spese_ponte_chiave` = chiave segreta
