@@ -28,7 +28,9 @@ const MESI3 = ["Gen","Feb","Mar","Apr","Mag","Giu","Lug","Ago","Set","Ott","Nov"
 const FREQ = { 1: "Ogni mese", 2: "Ogni 2 mesi", 3: "Ogni 3 mesi", 6: "Ogni 6 mesi", 12: "Ogni anno" };
 const PAT_TIPI = [
   { id: "liq", n: "Liquidità (a)", lato: "att" }, { id: "ill", n: "Beni non liquidi (b)", lato: "att" }, { id: "cap", n: "Beni personali (c)", lato: "att" },
-  { id: "pb", n: "Debiti a breve (d)", lato: "pas" }, { id: "pl", n: "Debiti a lungo termine (e)", lato: "pas" }, { id: "pc", n: "Debiti per beni personali (f)", lato: "pas" }
+  { id: "pb", n: "Debiti a breve (d)", lato: "pas" }, { id: "pl", n: "Debiti a lungo termine (e)", lato: "pas" }, { id: "pc", n: "Debiti per beni personali (f)", lato: "pas" },
+  // solo promemoria (es. conto tasse, beneficenza): fuori da attività, passività, patrimonio netto e indici
+  { id: "dest", n: "Soldi già destinati ad altro (non conteggiati)", lato: "info" }
 ];
 
 /* ===== Utilità ===== */
@@ -425,7 +427,7 @@ function patTot(fld, voci) {
 }
 /* Patrimonio: stima di oggi (o valore vero se è compilata la colonna di fine anno) e indici */
 function patStima(y) {
-  const P = patFor(y); const I = patTot("ini", P.voci); const hasFin = P.voci.some(v => v.fin != null && v.fin !== ""); const F = patTot("fin", P.voci);
+  const P = patFor(y); const I = patTot("ini", P.voci); const hasFin = P.voci.some(v => v.t !== "dest" && v.fin != null && v.fin !== ""); const F = patTot("fin", P.voci);
   const Y = yearAgg(y); const tp = taxP();
   const tasseStim = Y.taxAcc;
   const spCons = Y.spese + Y.straord;

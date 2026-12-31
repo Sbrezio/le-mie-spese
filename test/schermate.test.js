@@ -67,6 +67,7 @@ prova("PAC e vecchi investimenti automatici", `S.ric.push({ id: "pac", t: "PAC",
 prova("finestra nuovo PAC", `openRic("", "merc"); if (!document.getElementById("modal").innerHTML.includes("Nuovo PAC")) throw new Error("titolo")`, "modal");
 prova("modifica di una spesa divisa con più persone", `S.movs.push({ id: "dv1", d: "2026-03-10", t: "cena", c: "risto", a: 90, sh: { mia: 30, tipo: "cred", chi: "", ok: false, pp: [{ n: "Anna", a: 35, ok: true }, { n: "Luca", a: 25, ok: false }] } }); sortMovs(); invalidate(); openEdit("dv1"); if (!document.getElementById("modal").innerHTML.includes("Dividi in parti uguali")) throw new Error("persone mancanti")`, "modal");
 prova("crediti con più persone", `go("altro", "cred"); if (!${vista}.includes("mv_dv1#1")) throw new Error("riga mancante")`);
+prova("patrimonio con soldi già destinati", `S.patRows.push({ anno: 2026, id: "d1", n: "Conto tasse", t: "dest", ini: 40, fin: 50 }); UI.y = 2026; go("altro", "pat"); if (!document.getElementById("view").innerHTML.includes("Totale già destinati")) throw new Error("gruppo mancante")`);
 prova("note con elementi", `S.imp.note_app = JSON.stringify([{ id: "a", tipo: "mod", testo: "prova <b>", data: "2026-11-20", fatta: false }, { id: "b", tipo: "app", testo: "x", data: "2026-11-21", fatta: true, fattaIl: "2026-11-22" }]); go("altro", "note")`);
 prova("finestra modifica nota", `openNota("a")`, "modal");
 prova("primo avvio (collega)", `localStorage.removeItem("spese-collegamento"); render()`);

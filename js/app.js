@@ -668,7 +668,7 @@ function openCatDetail(c, y, mo, onlyS) {
 function viewAltro() {
   const s = UI.altro;
   if (!s) return annoHTML() + `<div class="menu">
-    ${[["obj", "Obiettivi di spesa", "Tetto mensile per categoria"], ["smist", "Smistamento", "Percentuali sui conti"], ["ric", "Spese ricorrenti e PAC", "Abbonamenti, piani di accumulo"], ["tax", "Imposte e contributi", "Accantonamenti e versamenti"], ["pat", "Patrimonio", "Inizio e fine anno, indici"], ["cred", "Crediti e debiti", "Chi ti deve e chi devi"], ["carb", "Carburante", "Prezzo al litro, km al litro"], ["cat", "Categorie", "Aggiungi, rinomina, colori"], ["dati", "Impostazioni e dati", "Lordo o netto, collegamento"], ["note", "Note", noteLista().filter(n => !n.fatta).length ? noteLista().filter(n => !n.fatta).length + " da fare · appunti e modifiche" : "Appunti e modifiche da chiedere"]].map(x => `<button data-act="sub" data-v="${x[0]}"><b>${x[1]}</b><span>${x[2]}</span></button>`).join("")}
+    ${[["obj", "Obiettivi di spesa", "Tetto annuale per categoria"], ["smist", "Smistamento", "Percentuali sui conti"], ["ric", "Spese ricorrenti e PAC", "Abbonamenti, piani di accumulo"], ["tax", "Imposte e contributi", "Accantonamenti e versamenti"], ["pat", "Patrimonio", "Inizio e fine anno, indici"], ["cred", "Crediti e debiti", "Chi ti deve e chi devi"], ["carb", "Carburante", "Prezzo al litro, km al litro"], ["cat", "Categorie", "Aggiungi, rinomina, colori"], ["dati", "Impostazioni e dati", "Lordo o netto, collegamento"], ["note", "Note", noteLista().filter(n => !n.fatta).length ? noteLista().filter(n => !n.fatta).length + " da fare · appunti e modifiche" : "Appunti e modifiche da chiedere"]].map(x => `<button data-act="sub" data-v="${x[0]}"><b>${x[1]}</b><span>${x[2]}</span></button>`).join("")}
   </div><div class="row" style="justify-content:center;gap:12px"><span class="small muted">Versione dell&#39;app: ${VERSIONE_APP}</span><button type="button" data-act="cercaagg">Cerca aggiornamenti</button></div>`;
   const back = `<button class="ghost" data-act="sub" data-v="" style="align-self:flex-start">‹ Altro</button>`;
   return back + ({ obj: subObj, smist: subSmist, ric: subRic, tax: subTax, pat: subPat, cred: subCred, carb: subCarb, cat: subCat, dati: subDati, note: subNote }[s])();
@@ -941,17 +941,21 @@ function subPat() {
     ["Liquidità generale", "Mesi coperti dall'intero patrimonio netto", C - Bauto > 0 ? (net / (C - Bauto)).toFixed(1) + " mesi" : "-"]
   ];
   let tbl = "";
-  for (const lato of ["att", "pas"]) {
-    tbl += `<tr class="g"><td>${lato === "att" ? "Attività" : "Passività"}</td><td class="n">Inizio anno</td><td class="n">Fine anno</td><td class="n">Variazione</td></tr>`;
+  for (const lato of ["att", "pas", "info"]) {
+    if (lato === "info") {
+      tbl += `<tr class="tot"><td>Patrimonio netto</td><td class="n">${eur0(I.net)}</td><td class="n">${hasFin ? eur0(F.net) : ""}</td><td class="n">${hasFin ? eur0(F.net - I.net) : ""}</td></tr>`;
+      if (!P.voci.some(v => v.t === "dest")) continue;
+    }
+    tbl += `<tr class="g"><td>${lato === "att" ? "Attività" : lato === "pas" ? "Passività" : `Soldi già destinati ad altro<div class="tiny muted" style="font-weight:400;white-space:normal">Solo promemoria: non contano nel patrimonio</div>`}</td><td class="n">Inizio anno</td><td class="n">Fine anno</td><td class="n">Variazione</td></tr>`;
     for (const tp2 of PAT_TIPI.filter(x => x.lato === lato)) {
       for (const v of P.voci.filter(v => v.t === tp2.id)) {
         const d = (v.fin != null && v.fin !== "") ? v.fin - v.ini : null;
         tbl += `<tr><td><input value="${esc(v.n)}" data-pat="${v.id}" data-k="n" aria-label="Voce" style="min-width:120px"></td><td class="n"><input style="width:86px;text-align:right" inputmode="decimal" value="${v.ini ?? ""}" data-pat="${v.id}" data-k="ini" aria-label="Inizio anno"></td><td class="n"><input style="width:86px;text-align:right" inputmode="decimal" value="${v.fin ?? ""}" data-pat="${v.id}" data-k="fin" aria-label="Fine anno"></td><td class="n ${d < 0 ? "neg" : d > 0 ? "pos" : ""}">${d == null ? "" : eur0(d)}</td></tr>`;
       }
-      tbl += `<tr><td class="muted">Totale ${esc(tp2.n)}</td><td class="n">${eur0(I[tp2.id])}</td><td class="n">${hasFin ? eur0(F[tp2.id]) : ""}</td><td class="n">${hasFin ? eur0(F[tp2.id] - I[tp2.id]) : ""}</td></tr>`;
+      const conFin = lato === "info" ? P.voci.some(v => v.t === "dest" && v.fin != null && v.fin !== "") : hasFin;
+      tbl += `<tr><td class="muted">Totale ${lato === "info" ? "già destinati" : esc(tp2.n)}</td><td class="n">${eur0(I[tp2.id])}</td><td class="n">${conFin ? eur0(F[tp2.id]) : ""}</td><td class="n">${conFin ? eur0(F[tp2.id] - I[tp2.id]) : ""}</td></tr>`;
     }
   }
-  tbl += `<tr class="tot"><td>Patrimonio netto</td><td class="n">${eur0(I.net)}</td><td class="n">${hasFin ? eur0(F.net) : ""}</td><td class="n">${hasFin ? eur0(F.net - I.net) : ""}</td></tr>`;
   return yPick + `<section class="card"><h2>Obiettivo patrimonio ${y}</h2>
       <div class="tiles"><div class="tile"><span>Inizio anno</span><b>${eur0(I.net)}</b></div><div class="tile"><span>${hasFin ? "Fine anno" : "Stima di oggi"}</span><b>${eur0(att)}</b></div><div class="tile"><span>Obiettivo</span><b>${eur0(P.obiettivo)}</b></div></div>
       ${barCol(pr, prCol, null, 14)}

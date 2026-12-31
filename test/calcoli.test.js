@@ -298,6 +298,15 @@ for (const annuo of [500, 1000, 493.5, 12345.67, 1200, 1, 0.5]) {
 }
 A(`S.imp.obiettivi_2027 = "risto:41.67"; `); ok(A("objFor(2027).risto") === 41.67, "obiettivi già salvati (2 decimali): letti come prima");
 
+/* ---------- Patrimonio: soldi già destinati ad altro ---------- */
+A(`S = JSON.parse(JSON.stringify(__stato)); invalidate();`);
+const patDi = () => JSON.parse(A("(() => { const p = patStima(2026); return JSON.stringify({ att: p.I.att, pas: p.I.pas, net: p.I.net, liq: p.liq, stima: p.stima, attuale: p.att, pr: p.pr, hasFin: p.hasFin, dest: p.I.dest }); })()"));
+const senzaDest = patDi();
+A(`S.patRows.push({ anno: 2026, id: "d1", n: "Conto tasse", t: "dest", ini: 4000, fin: 5000 }, { anno: 2026, id: "d2", n: "Beneficenza", t: "dest", ini: 100, fin: null }); invalidate();`);
+const conDest = patDi();
+ok(conDest.dest === 4100 && senzaDest.dest === 0, "soldi già destinati: il totale si vede a parte");
+ok(["att", "pas", "net", "liq", "stima", "attuale", "pr", "hasFin"].every(k => conDest[k] === senzaDest[k]), "soldi già destinati: non cambiano attività, passività, patrimonio netto, liquidità e stima");
+
 /* ---------- Coda delle modifiche ---------- */
 console.log("8. Coda delle modifiche (unione)");
 const u = JSON.parse(A(`JSON.stringify(unisciModifiche({ aggiungi: [{ id: "a", v: 1 }], modifica: [{ id: "b", v: 1 }], elimina: [] }, { aggiungi: [], modifica: [{ id: "a", v: 2 }, { id: "b", v: 2 }], elimina: ["c"] }))`));
