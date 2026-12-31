@@ -82,7 +82,7 @@ Il pulsante **?** accanto ai titoli spiega cosa significano i numeri.
    - crea le voci del patrimonio partendo dai valori di fine 2026;
    - mette a 0 il bilancio di partenza e le imposte accantonate;
    - porta il saldo previsto della prepagata di fine 2026 come saldo di inizio 2027.
-3. In **Altro → Patrimonio** (anno 2026) compila la colonna **"Fine anno"** con i saldi veri al 31 dicembre. I **"Soldi già destinati ad altro"** (es. conto tasse, beneficenza) sono solo un promemoria: non contano né nelle attività né nelle passività.
+3. In **Altro → Patrimonio** (anno 2026) compila la colonna **"Fine anno"** con i saldi veri al 31 dicembre. I **"Soldi già destinati ad altro"** (es. conto tasse, beneficenza) sono solo un promemoria: non contano né nelle attività né nelle passività. In fondo alla tabella puoi **aggiungere voci** (anche più di una, una per riga); per rinominarne una tocca il nome, per eliminarla la **✕**.
 4. In **Altro → Smistamento** controlla il **saldo della prepagata a inizio anno** e confrontalo con quello vero della carta.
 
 Lo storico resta tutto nello stesso foglio: per rivedere un anno passato sceglilo in "Anno da analizzare" o usa le frecce in Mese e Anno.

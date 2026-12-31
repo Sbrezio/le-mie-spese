@@ -5,7 +5,7 @@
      che parte subito, oppure appena torna la connessione. */
 "use strict";
 
-const VERSIONE_APP = "23"; // uguale al numero di VERSIONE in sw.js
+const VERSIONE_APP = "24"; // uguale al numero di VERSIONE in sw.js
 const K_CFG = "spese-collegamento", K_DATI = "spese-dati", K_CODA = "spese-coda";
 
 let SNAP = null;      // ultima copia nota del foglio (più le modifiche già in coda), per trovare le differenze
@@ -127,7 +127,7 @@ function salvaLocale() {
   try { localStorage.setItem(K_DATI, JSON.stringify({ v: 1, S, SNAP })); } catch (e) { }
   salvaCoda();
 }
-function salvaCoda() { try { localStorage.setItem(K_CODA, JSON.stringify(CODA.map(o => ({ action: o.action, data: o.data })))); } catch (e) { } }
+function salvaCoda() { try { localStorage.setItem(K_CODA, JSON.stringify(CODA.map(o => ({ action: o.action, data: o.data, base: o.base })))); } catch (e) { } }
 function caricaCache() {
   try {
     CODA = JSON.parse(localStorage.getItem(K_CODA) || "[]");
@@ -185,7 +185,7 @@ function persist() {
   const ora = istantanea();
   const nomi = { Categorie: "salvaCategorie", Conti: "salvaConti", Ricorrenti: "salvaRicorrenti", Crediti: "salvaCrediti", Patrimonio: "salvaPatrimonio", Km: "salvaKm" };
   const conv = { Categorie: S.cats.map(catInRiga), Conti: S.acc.map(contoInRiga), Ricorrenti: S.ric.map(ricInRiga), Crediti: S.cred.map(credInRiga), Patrimonio: S.patRows.map(patInRiga), Km: S.km.map(kmInRiga) };
-  for (const k of Object.keys(nomi)) if (ora[k] !== SNAP[k]) accoda({ action: nomi[k], data: conv[k] });
+  for (const k of Object.keys(nomi)) if (ora[k] !== SNAP[k]) accoda({ action: nomi[k], data: conv[k], base: JSON.parse(SNAP[k]) }); // base = com'era prima della modifica
   // Impostazioni: solo le chiavi cambiate
   const imp = {};
   for (const k of new Set(Object.keys(ora.imp).concat(Object.keys(SNAP.imp)))) if ((ora.imp[k] || "") !== (SNAP.imp[k] || "")) imp[k] = ora.imp[k] || "";
@@ -211,7 +211,7 @@ function accoda(op) {
   if (last && !last.inviando && last.action === op.action) {
     if (op.action === "salvaModifiche") { last.data = unisciModifiche(last.data, op.data); return; }
     if (op.action === "salvaImpostazioni") { Object.assign(last.data, op.data); return; }
-    last.data = op.data; return; // salvaX e inserisciRicorrenti: vale l'ultima
+    last.data = op.data; return; // salvaX e inserisciRicorrenti: vale l'ultima (la base resta la prima)
   }
   CODA.push(op);
 }
@@ -221,6 +221,39 @@ function unisciModifiche(a, b) {
   for (const r of b.modifica) { if (agg.has(r.id)) agg.set(r.id, r); else mod.set(r.id, r); }
   for (const id of b.elimina) { if (agg.has(id)) agg.delete(id); else { mod.delete(id); eli.add(id); } }
   return { aggiungi: [...agg.values()], modifica: [...mod.values()], elimina: [...eli] };
+}
+/* ===== Elenchi (categorie, conti, ricorrenti, crediti, patrimonio, km) =====
+   Il ponte li salva per intero: prima di inviare si rileggono dal foglio e ci si applicano solo le modifiche fatte qui,
+   così non si cancella quello che nel frattempo è stato aggiunto da un altro dispositivo. */
+const ELENCHI = {
+  salvaCategorie: { campo: "categorie", chiave: r => r.id, righe: s => s.cats.map(catInRiga) },
+  salvaConti: { campo: "conti", chiave: r => r.id, righe: s => s.acc.map(contoInRiga) },
+  salvaRicorrenti: { campo: "ricorrenti", chiave: r => r.id, righe: s => s.ric.map(ricInRiga) },
+  salvaCrediti: { campo: "crediti", chiave: r => r.id, righe: s => s.cred.map(credInRiga) },
+  salvaPatrimonio: { campo: "patrimonio", chiave: r => r.anno + "|" + r.id, righe: s => s.patRows.map(patInRiga) },
+  salvaKm: { campo: "km", chiave: r => r.data + "|" + r.km + "|" + r.nota, righe: s => s.km.map(kmInRiga) }
+};
+/* base = elenco prima della modifica, mio = dopo, foglio = com'è adesso nel foglio */
+function unisciElenco(base, mio, foglio, chiave) {
+  if (!foglio.length && base.length) return mio; // foglio vuoto all'improvviso: meglio rimettere tutto
+  const B = new Map(base.map(r => [chiave(r), r])), F = new Map(foglio.map(r => [chiave(r), r])), M = new Set(mio.map(chiave));
+  const out = [];
+  for (const r of mio) {
+    const k = chiave(r), b = B.get(k), f = F.get(k);
+    if (!b || !f) { if (!b || JSON.stringify(b) !== JSON.stringify(r)) out.push(r); continue; } // nuova qui, o modificata qui; se è stata tolta altrove e qui non è cambiata, resta tolta
+    const u = Object.assign({}, f); for (const c of Object.keys(r)) if (r[c] !== b[c]) u[c] = r[c]; // solo i campi cambiati qui
+    out.push(u);
+  }
+  for (const r of foglio) { const k = chiave(r); if (!M.has(k) && !B.has(k)) out.push(r); } // aggiunte altrove
+  return out;
+}
+async function datiDaInviare(op) {
+  const E = ELENCHI[op.action]; if (!E || !op.base) return { data: op.data, diverso: false };
+  const j = await chiamaPonte("tutto", { anni: ["0"] }); // "0": i movimenti qui non servono
+  if (!Array.isArray(j[E.campo])) return { data: op.data, diverso: false };
+  const s = daFoglio(j), mio = S; let foglio; S = s; try { foglio = E.righe(s); } finally { S = mio; }
+  const data = unisciElenco(op.base, op.data, foglio, E.chiave);
+  return { data, diverso: JSON.stringify(data) !== JSON.stringify(op.data) };
 }
 function codaLunghezza() {
   return CODA.reduce((n, o) => n + (o.action === "salvaModifiche" ? o.data.aggiungi.length + o.data.modifica.length + o.data.elimina.length : o.action === "inserisciRicorrenti" ? 0 : 1), 0);
@@ -240,8 +273,10 @@ function invia(manuale) {
     while (CODA.length) {
       const op = CODA[0]; op.inviando = true;
       try {
-        const r = await chiamaPonte(op.action, op.data);
+        const invio = await datiDaInviare(op);
+        const r = await chiamaPonte(op.action, invio.data);
         CODA.shift(); salvaCoda();
+        if (invio.diverso) ricarica = true; // nel foglio c'era altro: lo mostro anche qui
         if (r.errori && r.errori.length) { ERRORE = "Il foglio ha rifiutato alcune modifiche: " + r.errori.join("; "); toast(ERRORE); ricarica = true; }
         else ERRORE = "";
         if (op.action === "inserisciRicorrenti" && r.inserite) ricarica = true;

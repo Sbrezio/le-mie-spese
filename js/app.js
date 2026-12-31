@@ -921,6 +921,19 @@ function subTax() {
     </tbody></table></div>
     <div class="small muted">Il fondo è una stima: confrontalo ogni tanto con il saldo reale del conto imposte.</div></section>`;
 }
+/* Aggiunge una o più voci (una per riga); prima rilegge il foglio, così non ripete quelle che ci sono già */
+async function aggiungiVoci(b) {
+  const y = UI.y, tipo = document.getElementById("patNewT").value;
+  const nomi = document.getElementById("patNewN").value.split("\n").map(x => x.trim()).filter(Boolean);
+  if (!nomi.length) { toast("Scrivi il nome della voce"); return; }
+  b.disabled = true; b.textContent = "Aggiungo...";
+  await invia(); await aggiornaDalFoglio();
+  const uguale = (p, q) => p.toLowerCase() === q.toLowerCase(); let nuove = 0;
+  for (const n of nomi) if (!S.patRows.some(v => +v.anno === y && uguale(v.n, n))) { S.patRows.push({ anno: y, id: uid(), n, t: tipo, ini: 0, fin: null }); nuove++; }
+  if (nuove) persist();
+  render(); const c = nomi.length - nuove;
+  toast((nuove ? (nuove === 1 ? "Aggiunta 1 voce" : "Aggiunte " + nuove + " voci") : "Nessuna voce aggiunta") + (c ? ": " + c + (c === 1 ? " c'era già" : " c'erano già") : ""));
+}
 function subPat() {
   const y = UI.y;
   const yPick = `<section class="card"><div class="row between"><button data-act="yprev" aria-label="Anno precedente">‹</button><h2>Patrimonio ${y}</h2><button data-act="ynext" aria-label="Anno successivo">›</button></div></section>`;
@@ -950,7 +963,7 @@ function subPat() {
     for (const tp2 of PAT_TIPI.filter(x => x.lato === lato)) {
       for (const v of P.voci.filter(v => v.t === tp2.id)) {
         const d = (v.fin != null && v.fin !== "") ? v.fin - v.ini : null;
-        tbl += `<tr><td><input value="${esc(v.n)}" data-pat="${v.id}" data-k="n" aria-label="Voce" style="min-width:120px"></td><td class="n"><input style="width:86px;text-align:right" inputmode="decimal" value="${v.ini ?? ""}" data-pat="${v.id}" data-k="ini" aria-label="Inizio anno"></td><td class="n"><input style="width:86px;text-align:right" inputmode="decimal" value="${v.fin ?? ""}" data-pat="${v.id}" data-k="fin" aria-label="Fine anno"></td><td class="n ${d < 0 ? "neg" : d > 0 ? "pos" : ""}">${d == null ? "" : eur0(d)}</td></tr>`;
+        tbl += `<tr><td><div class="patvoce"><button class="ghost danger" data-act="patdel" data-id="${v.id}" aria-label="Elimina ${esc(v.n)}">✕</button><textarea rows="1" data-pat="${v.id}" data-k="n" aria-label="Voce">${esc(v.n)}</textarea></div></td><td class="n"><input style="width:86px;text-align:right" inputmode="decimal" value="${v.ini ?? ""}" data-pat="${v.id}" data-k="ini" aria-label="Inizio anno"></td><td class="n"><input style="width:86px;text-align:right" inputmode="decimal" value="${v.fin ?? ""}" data-pat="${v.id}" data-k="fin" aria-label="Fine anno"></td><td class="n ${d < 0 ? "neg" : d > 0 ? "pos" : ""}">${d == null ? "" : eur0(d)}</td></tr>`;
       }
       const conFin = lato === "info" ? P.voci.some(v => v.t === "dest" && v.fin != null && v.fin !== "") : hasFin;
       tbl += `<tr><td class="muted">Totale ${lato === "info" ? "già destinati" : esc(tp2.n)}</td><td class="n">${eur0(I[tp2.id])}</td><td class="n">${conFin ? eur0(F[tp2.id]) : ""}</td><td class="n">${conFin ? eur0(F[tp2.id] - I[tp2.id]) : ""}</td></tr>`;
@@ -966,8 +979,10 @@ function subPat() {
     <section class="card"><h2>Indici finanziari</h2><div class="small muted">Medie mensili di ${y} (${n} mesi), liquidità ${hasFin ? "di fine" : "di inizio"} anno.</div>
       <div class="tblwrap"><table><tbody>${idx.map(i => `<tr><td><b>${i[0]}</b><div class="tiny muted" style="white-space:normal">${i[1]}</div></td><td class="n"><b>${i[2]}</b></td></tr>`).join("")}</tbody></table></div></section>
     <section class="card"><h2>Stato patrimoniale</h2><div class="small muted">Compili tu i saldi al 1° gennaio e al 31 dicembre. Scorri la tabella a destra per la colonna di fine anno.</div>
-      <div class="tblwrap"><table><tbody>${tbl}</tbody></table></div>
-      <div class="row"><select id="patNewT" aria-label="Tipo di voce">${PAT_TIPI.map(t => `<option value="${t.id}">${esc(t.n)}</option>`).join("")}</select><button data-act="patadd">+ Aggiungi voce</button></div>
+      <div class="tblwrap"><table class="pattab"><tbody>${tbl}</tbody></table></div>
+      <h3>Aggiungi voci</h3>
+      <label for="patNewN">Nome (per aggiungerne più di una, una per riga)<textarea id="patNewN" rows="3" placeholder="es. Conto deposito"></textarea></label>
+      <div class="row"><select id="patNewT" aria-label="Tipo di voce">${PAT_TIPI.map(t => `<option value="${t.id}">${esc(t.n)}</option>`).join("")}</select><button class="pri" data-act="patadd">+ Aggiungi</button></div>
     </section>`;
 }
 function subCred() {
@@ -1164,7 +1179,11 @@ document.getElementById("view").addEventListener("click", e => {
   else if (a === "accadd") { S.acc.push({ id: uid(), n: "Nuovo conto", p: 0, fix: 0 }); persist(); render(); }
   else if (a === "accdel") { if (S.acc.length <= 1) return; const was = S.acc.find(x => x.id === b.dataset.id); S.acc = S.acc.filter(x => x.id !== b.dataset.id); if (was && was.spesa) S.acc[0].spesa = true; persist(); render(); }
   else if (a === "ricedit") openRic(b.dataset.id);
-  else if (a === "patadd") { S.patRows.push({ anno: UI.y, id: uid(), n: "Nuova voce", t: document.getElementById("patNewT").value, ini: 0, fin: null }); persist(); render(); }
+  else if (a === "patadd") aggiungiVoci(b);
+  else if (a === "patdel") {
+    const v = S.patRows.find(x => x.id === b.dataset.id); if (!v) return;
+    confirmBox(`Elimino "${v.n}" dal patrimonio ${v.anno}? Si perdono anche i valori scritti.`, "Elimina", () => { S.patRows = S.patRows.filter(x => x !== v); persist(); const sy = window.scrollY; render(); window.scrollTo(0, sy); toast("Voce eliminata"); });
+  }
   else if (a === "crt") { UI.crt = b.dataset.v; render(); }
   else if (a === "credadd") {
     const chi = document.getElementById("crChi").value.trim(), am = parseNum(document.getElementById("crA").value), mot = document.getElementById("crMot").value.trim();
@@ -1224,7 +1243,7 @@ document.getElementById("view").addEventListener("change", e => {
   if (el.dataset.k === "ripIni") { const v = parseNum(el.value); S.imp["riporto_iniziale_" + UI.y] = String(isNaN(v) ? 0 : v); persist(); render(); return; }
   if (el.dataset.k === "taxIni") { const v = parseNum(el.value); const k = "imposte_accantonate_inizio_" + UI.y; if (isNaN(v)) delete S.imp[k]; else S.imp[k] = String(v); persist(); render(); return; }
   if (el.dataset.k === "patObj") { const v = parseNum(el.value); if (v > 0) S.imp["obiettivo_patrimonio_" + UI.y] = String(v); persist(); render(); return; }
-  if (el.dataset.pat) { const v = S.patRows.find(x => x.id === el.dataset.pat); const k = el.dataset.k; if (k === "n") v.n = el.value.trim() || v.n; else { const n = parseNum(el.value); v[k] = isNaN(n) ? (k === "fin" ? null : 0) : n; } persist(); render(); return; }
+  if (el.dataset.pat) { const v = S.patRows.find(x => x.id === el.dataset.pat); const k = el.dataset.k; if (k === "n") v.n = el.value.replace(/\s+/g, " ").trim() || v.n; else { const n = parseNum(el.value); v[k] = isNaN(n) ? (k === "fin" ? null : 0) : n; } persist(); render(); return; }
   if (el.dataset.cat) { const c = S.cats.find(x => x.id === el.dataset.cat); const k = el.dataset.k; if (k === "n") c.n = el.value.trim() || c.n; else if (k === "e") c.e = el.value.trim() || c.e; else c.col = el.value; persist(); render(); return; }
 });
 document.getElementById("view").addEventListener("input", e => { if (e.target.dataset.flt === "q") { UI.f.q = e.target.value; clearTimeout(UI.qt); UI.qt = setTimeout(() => { const pos = e.target.selectionStart; render(); const q = document.getElementById("fq"); q.focus(); try { q.setSelectionRange(pos, pos); } catch (x) { } }, 300); } });

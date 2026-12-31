@@ -309,6 +309,16 @@ ok(["att", "pas", "net", "liq", "stima", "attuale", "pr", "hasFin"].every(k => c
 
 /* ---------- Coda delle modifiche ---------- */
 console.log("8. Coda delle modifiche (unione)");
+const unisci = (b, m, f) => JSON.parse(A(`JSON.stringify(unisciElenco(${JSON.stringify(b)}, ${JSON.stringify(m)}, ${JSON.stringify(f)}, r => r.id))`));
+const uno = { id: "1", voce: "Conto", fin: "" }, due = { id: "2", voce: "Auto", fin: "" }, tre = { id: "3", voce: "Nuova altrove", fin: "" };
+let e = unisci([uno, due], [{ ...uno, fin: 5 }, due], [uno, due, tre]);
+ok(e.length === 3 && e[0].fin === 5 && e[2].id === "3", "scrivo un saldo con dati vecchi: la voce aggiunta altrove resta");
+e = unisci([uno, due], [{ ...uno, fin: 5 }, due], [{ ...uno, voce: "Rinominato" }, due]);
+ok(e[0].fin === 5 && e[0].voce === "Rinominato", "stessa voce cambiata in due posti: restano tutte e due le modifiche");
+ok(unisci([uno, due], [due], [uno, due, tre]).map(r => r.id).join() === "2,3", "elimino una voce: sparisce solo quella");
+ok(unisci([uno, due], [uno, due, { id: "4" }], [uno]).map(r => r.id).join() === "1,4", "voce eliminata altrove: non ricompare");
+ok(JSON.stringify(unisci([uno], [uno, tre], [uno, tre])) === JSON.stringify([uno, tre]), "invio ripetuto: nessun doppione");
+ok(unisci([uno, due], [uno, due], []).length === 2, "foglio vuoto all'improvviso: rimetto tutto");
 const u = JSON.parse(A(`JSON.stringify(unisciModifiche({ aggiungi: [{ id: "a", v: 1 }], modifica: [{ id: "b", v: 1 }], elimina: [] }, { aggiungi: [], modifica: [{ id: "a", v: 2 }, { id: "b", v: 2 }], elimina: ["c"] }))`));
 ok(u.aggiungi.length === 1 && u.aggiungi[0].v === 2, "modifica di un movimento non ancora inviato: resta un'aggiunta con i dati nuovi");
 ok(u.modifica.length === 1 && u.modifica[0].v === 2, "due modifiche dello stesso movimento: vale l'ultima");
