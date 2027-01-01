@@ -943,7 +943,9 @@ function subPat() {
       <div class="small muted">${prev.voci.length ? `Posso creare le voci del ${y} copiando quelle del ${y - 1}: il valore di fine ${y - 1} diventa l'inizio del ${y} (dove la fine anno non è compilata uso l'inizio anno). Anche l'obiettivo viene copiato, poi puoi cambiarlo.` : "Non ci sono voci nemmeno per l'anno prima."}</div>
       ${prev.voci.length ? `<button class="pri" data-act="patnewyear">Crea le voci del ${y}</button>` : `<button data-act="patadd0">+ Aggiungi la prima voce</button>`}</section>`;
   }
-  const { P, I, F, hasFin, Y, tp, tasseStim, spCons, att, pr, n, Bauto, Aatt, C, liq, net } = patStima(y);
+  const { P, I, F, hasFin, Y, tp, tasseStim, spCons, stima, att, pr, n, Bauto, Aatt, C, liq, net } = patStima(y);
+  // Stima automatica: durante l'anno arriva fino a oggi, ad anno chiuso è la stima di fine anno
+  const nomeStima = y < new Date().getFullYear() ? "Stima di fine anno" : "Stima a oggi"; const diff = F.net - stima;
   const prCol = pr >= 100 ? "var(--s-ok)" : pr >= 60 ? "var(--s-bene)" : pr >= 30 ? "var(--s-att)" : "var(--s-lim)";
   const idx = [
     ["Cash flow mensile", "Entrate meno uscite correnti (spese e imposte accantonate)", eur0(Aatt + Bauto - C)],
@@ -956,7 +958,9 @@ function subPat() {
   let tbl = "";
   for (const lato of ["att", "pas", "info"]) {
     if (lato === "info") {
-      tbl += `<tr class="tot"><td>Patrimonio netto</td><td class="n">${eur0(I.net)}</td><td class="n">${hasFin ? eur0(F.net) : ""}</td><td class="n">${hasFin ? eur0(F.net - I.net) : ""}</td></tr>`;
+      tbl += `<tr class="tot"><td style="white-space:normal">Patrimonio netto${hasFin ? " effettivo" : ""}</td><td class="n">${eur0(I.net)}</td><td class="n">${hasFin ? eur0(F.net) : ""}</td><td class="n">${hasFin ? eur0(F.net - I.net) : ""}</td></tr>`;
+      tbl += `<tr><td class="muted" style="white-space:normal">${nomeStima} (automatica)</td><td></td><td class="n">${eur0(stima)}</td><td class="n">${eur0(stima - I.net)}</td></tr>`;
+      if (hasFin) tbl += `<tr><td class="muted" style="white-space:normal">Differenza: effettivo meno stima</td><td></td><td class="n ${sgn(diff)}">${eur0(diff)}</td><td></td></tr>`;
       if (!P.voci.some(v => v.t === "dest")) continue;
     }
     tbl += `<tr class="g"><td>${lato === "att" ? "Attività" : lato === "pas" ? "Passività" : `Soldi già destinati ad altro<div class="tiny muted" style="font-weight:400;white-space:normal">Solo promemoria: non contano nel patrimonio</div>`}</td><td class="n">Inizio anno</td><td class="n">Fine anno</td><td class="n">Variazione</td></tr>`;
@@ -970,10 +974,10 @@ function subPat() {
     }
   }
   return yPick + `<section class="card"><h2>Obiettivo patrimonio ${y}</h2>
-      <div class="tiles"><div class="tile"><span>Inizio anno</span><b>${eur0(I.net)}</b></div><div class="tile"><span>${hasFin ? "Fine anno" : "Stima di oggi"}</span><b>${eur0(att)}</b></div><div class="tile"><span>Obiettivo</span><b>${eur0(P.obiettivo)}</b></div></div>
+      <div class="tiles"><div class="tile"><span>Inizio anno</span><b>${eur0(I.net)}</b></div><div class="tile"><span>${nomeStima} (automatica)</span><b>${eur0(stima)}</b></div><div class="tile"><span>Fine anno effettivo</span>${hasFin ? `<b>${eur0(F.net)}</b><span class="det ${sgn(diff)}">${diff > 0 ? "+" : ""}${eur0(diff)} rispetto alla stima</span>` : '<b class="muted">-</b><span class="det">Scrivi i saldi nella tabella sotto</span>'}</div><div class="tile"><span>Obiettivo</span><b>${eur0(P.obiettivo)}</b></div></div>
       ${barCol(pr, prCol, null, 14)}
       <div class="small">${Math.round(pr)}% del percorso tra inizio anno e obiettivo. Mancano <b class="num">${eur0(Math.max(0, P.obiettivo - att))}</b>.</div>
-      ${!hasFin ? `<div class="small muted">Stima = patrimonio di inizio anno + entrate lorde (${eur0(Y.ent)}) meno spese necessarie, extra e straordinarie (${eur0(spCons)}) meno imposte accantonate al ${Math.round(tp * 100)}% sulle entrate tassate (${eur0(tasseStim)}). Investimenti e oro restano nel patrimonio. Il valore vero lo vedi quando compili la colonna di fine anno.</div>` : ""}
+      ${`<div class="small muted">Stima = patrimonio di inizio anno + entrate lorde (${eur0(Y.ent)}) meno spese necessarie, extra e straordinarie (${eur0(spCons)}) meno imposte accantonate al ${Math.round(tp * 100)}% sulle entrate tassate (${eur0(tasseStim)}). Investimenti e oro restano nel patrimonio. Il fine anno effettivo è la somma dei saldi che scrivi tu: appena c'è, vale quello, ed è il punto di partenza del ${y + 1}.</div>`}
       <label for="patObj">Obiettivo di fine anno<input id="patObj" inputmode="decimal" value="${P.obiettivo}" data-k="patObj"></label>
     </section>
     <section class="card"><h2>Indici finanziari</h2><div class="small muted">Medie mensili di ${y} (${n} mesi), liquidità ${hasFin ? "di fine" : "di inizio"} anno.</div>
