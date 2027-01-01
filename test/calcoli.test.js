@@ -331,6 +331,19 @@ for (const [m, atteso, nome] of [[DIV(false, false), 100, "nessuno ha pagato"], 
   const [n, c] = netto(m); ok(vicino(n, atteso) && vicino(n, c), "spesa al netto, " + nome + ": " + n + " (attesa " + atteso + ", contata nelle spese " + c + ")");
 }
 
+/* ---------- Extra di dicembre smistati entro il 31 ---------- */
+const mettiExtra = (d, c) => { A(`S = JSON.parse(JSON.stringify(__stato)); S.imp.categorie_tassate = "stip,extratax"; S.cats.push({ id: "extratax", n: "x", g: "ent" }); S.movs = []; for (const [y, m] of [[2025, 10], [2025, 11], [2025, 12], [2026, 1]]) S.movs.push({ id: "s" + y + m, d: y + "-" + pad(m) + "-05", t: "s", c: "stip", a: 1000 }); invalidate();`);
+  const q = () => JSON.parse(A("JSON.stringify([[2025, 11], [2025, 12], [2026, 1]].map(([y, m]) => { const b = budgetYear(y)[m - 1]; return [b.mese, b.accTax, S.acc.reduce((s, a) => s + quotaConto(y, m, a.id), 0)]; }))"));
+  const x = q(); A(`S.movs.push({ id: "ex", d: "${d}", t: "x", c: "${c}", a: 100 }); invalidate();`); const z = q(); return z.map((r, i) => r.map((v, j) => Math.round((v - x[i][j]) * 100) / 100)); };
+ok(JSON.stringify(mettiExtra("2025-10-20", "mance")) === "[[29,0,100],[0,0,0],[0,0,0]]", "extra di ottobre: smistati a novembre, come prima");
+ok(JSON.stringify(mettiExtra("2025-11-20", "extratax")) === "[[0,0,0],[29,30,100],[0,0,0]]", "extra di novembre: smistati a dicembre");
+ok(JSON.stringify(mettiExtra("2025-12-20", "mance")) === "[[0,0,0],[29,0,100],[0,0,0]]", "extra di dicembre: smistati a dicembre, a gennaio niente");
+ok(JSON.stringify(mettiExtra("2025-12-20", "extratax")) === "[[0,0,0],[29,30,100],[0,0,0]]", "extra tassati di dicembre: anche le tasse si accantonano a dicembre");
+const xd = () => JSON.parse(A("JSON.stringify(extraDicembre(2025))"));
+ok(xd().manca === 100 && xd().mt === 100, "avviso: mancano 100€ da smistare");
+A('S.imp.smist_extra_2025 = "100:0"; invalidate();'); ok(xd().manca === 0, "fatti i bonifici: non manca niente");
+A('S.movs.push({ id: "ex2", d: "2025-12-30", t: "x", c: "mance", a: 50 }); invalidate();'); ok(xd().manca === 50 && xd().mn === 50 && xd().mt === 0, "altra mancia dopo i bonifici: manca solo quella");
+
 /* ---------- Coda delle modifiche ---------- */
 console.log("8. Coda delle modifiche (unione)");
 const unisci = (b, m, f) => JSON.parse(A(`JSON.stringify(unisciElenco(${JSON.stringify(b)}, ${JSON.stringify(m)}, ${JSON.stringify(f)}, r => r.id))`));

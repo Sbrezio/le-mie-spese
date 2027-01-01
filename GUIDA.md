@@ -65,6 +65,7 @@ Il pulsante **?** accanto ai titoli spiega cosa significano i numeri.
 
 - **Percentuali dello smistamento** (Altro → Smistamento): se le cambi valgono **dal mese successivo**; i mesi passati non cambiano.
 - **Percentuali di un solo mese** (schermata Mese, riquadro "Dove bonificare i soldi" → "Modifica le percentuali di questo mese").
+- **Quando si smistano le entrate**: lo stipendio subito, gli extra (tassati e non) il mese dopo, in un solo giro di bonifici. Solo gli extra di **dicembre** si smistano entro il 31: a dicembre un avviso dice quanto manca e quanto va su ogni conto, così il nuovo anno riparte da 0.
 - **Entrate non tassate** (Altro → Smistamento): come dividere sugli altri conti la quota che non va accantonata per le imposte.
 - **Quali entrate sono tassate** (Altro → Categorie, spunta "tassata" accanto alle entrate).
 - **Obiettivi di spesa** (Altro → Obiettivi): scrivi quello **annuale** di ogni categoria, il mensile si calcola da solo; accanto vedi la spesa dell'anno prima. Oppure "Proponi dalla media" (media mensile + 10%).

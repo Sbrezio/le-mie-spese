@@ -186,13 +186,27 @@ function totInvestimenti(A) { return quotaInvestimenti(A) + investitiAltri(A); }
 function contiCon(chiave) { return (S.imp[chiave] || "").split(",").map(x => x.trim()).filter(Boolean); }
 function isInvestimento(id) { return contiCon("conti_investimento").includes(id); }
 function isRisparmio(id) { return contiCon("conti_risparmio").includes(id); }
-/* Quanto va su un conto in un mese, come in "Dove bonificare i soldi": stipendio del mese + extra del mese prima */
+/* Entrate extra da smistare in un mese: quelle del mese prima. Eccezione di fine anno: gli extra di dicembre si smistano
+   entro il 31 dicembre (insieme a quelli di novembre), così a gennaio non arriva niente dall'anno prima. */
+function extraDelMese(y, mo) {
+  if (mo === 1) return { tot: 0, tax: 0 };
+  const P = monthAgg(y, mo - 1), D = mo === 12 ? monthAgg(y, 12) : { entExtra: 0, entExtraTax: 0 };
+  return { tot: P.entExtra + D.entExtra, tax: P.entExtraTax + D.entExtraTax };
+}
+/* Extra di dicembre ancora da smistare: totale meno quanto segnato con "Ho fatto i bonifici" (smist_extra_<anno> = "tassati:non tassati") */
+function extraDicembre(y) {
+  const D = monthAgg(y, 12), tax = r2(D.entExtraTax), nt = r2(D.entExtra - D.entExtraTax);
+  const [ft, fn] = String(S.imp["smist_extra_" + y] || "0:0").split(":").map(x => Number(x) || 0);
+  const mt = r2(Math.max(0, tax - ft)), mn = r2(Math.max(0, nt - fn));
+  return { tax, nt, tot: r2(tax + nt), mt, mn, manca: r2(mt + mn) };
+}
+/* Quanto va su un conto in un mese, come in "Dove bonificare i soldi": stipendio del mese + extra da smistare in quel mese */
 function quotaConto(y, mo, id) {
   const L = contiDelMese(y, mo); const a = L.find(x => x.id === id); if (!a) return 0;
   const tpPct = (L.find(x => x.tasse) || { p: 30 }).p;
-  const A = monthAgg(y, mo); const prev = mo > 1 ? monthAgg(y, mo - 1) : monthAgg(y - 1, 12);
+  const A = monthAgg(y, mo); const E = extraDelMese(y, mo);
   const st = A.stip > 0 ? A.stip * a.p / 100 + (+a.fix || 0) : 0;
-  const t = prev.entExtraTax * a.p / 100, nt = (prev.entExtra - prev.entExtraTax) * pctNonTassate(a, tpPct) / 100;
+  const t = E.tax * a.p / 100, nt = (E.tot - E.tax) * pctNonTassate(a, tpPct) / 100;
   return r2(st + t + nt);
 }
 /* Quota investimenti di un mese (A = monthAgg) o di un anno (A = yearAgg). I mesi futuri valgono 0.
@@ -262,19 +276,19 @@ function budgetYear(y, conS = false) {
     // Percentuali in vigore in questo mese (standard o personalizzate)
     const L = contiDelMese(y, mo); const sp = L.find(a => a.spesa) || L[0]; const ta = L.find(a => a.tasse);
     const p = (sp ? +sp.p : 0) / 100, fix = sp ? +sp.fix || 0 : 0; const tpPct = ta ? +ta.p || 0 : 30; const tp = tpPct / 100;
-    const prev = mo > 1 ? monthAgg(y, mo - 1) : (y - 1 >= firstYear() ? monthAgg(y - 1, 12) : { entExtra: 0, entExtraTax: 0 });
+    const E = extraDelMese(y, mo);
     const base = A.stip > 0 ? A.stip * p + fix : 0;
-    // Entrate extra del mese prima: le tassate con la percentuale normale, le non tassate con quella "senza imposte"
+    // Entrate extra da smistare in questo mese: le tassate con la percentuale normale, le non tassate con quella "senza imposte"
     const pNT = sp ? pctNonTassate(sp, tpPct) / 100 : 0;
-    const qExtra = prev.entExtraTax * p + (prev.entExtra - prev.entExtraTax) * pNT;
+    const qExtra = E.tax * p + (E.tot - E.tax) * pNT;
     const mese = base + qExtra;
     const disp = mese + rip;
     const spese = A.spese + (conS ? A.straord : 0), saldo = disp - spese;
     // Imposte da accantonare: solo sulle entrate tassate (stipendio del mese + extra tassati del mese prima)
-    const accTax = (isTassata("stip") ? A.stip : 0) * tp + prev.entExtraTax * tp;
+    const accTax = (isTassata("stip") ? A.stip : 0) * tp + E.tax * tp;
     // avanzo = quanto resta sul conto spese a fine mese (quota del mese meno spese del mese): va spostato sul conto degli avanzi
     prep += mese - spese;
-    res.push({ mo, base, qExtra, mese, rip, disp, spese, saldo, avanzo: mese - spese, prep, personalizzato: smistPersonalizzato(y, mo), extraPrev: prev.entExtra, accTax, versTax: A.tax });
+    res.push({ mo, base, qExtra, mese, rip, disp, spese, saldo, avanzo: mese - spese, prep, personalizzato: smistPersonalizzato(y, mo), extraPrev: E.tot, accTax, versTax: A.tax });
     rip = saldo;
   }
   CACHE[k] = res; return res;

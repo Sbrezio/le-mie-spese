@@ -348,7 +348,7 @@ function viewMese() {
   if (B) {
     const st = statoRitmo(B.spese, B.mese, frac); const pM = B.mese > 0 ? B.spese / B.mese * 100 : 100;
     budget = `
-      <div class="row between"><h2>Quota spese del mese ${legBtn(`${spendAcc(y, mo).p}% dello stipendio fisso (${eur(B.base)}) + ${spendAcc(y, mo).p}% delle entrate extra di ${MESI[(mo + 10) % 12]} (${eur(B.qExtra)}). Non tiene conto dei mesi precedenti.`)}</h2><span class="pill" style="background:${st.c}">${Math.round(pM)}% del mese</span></div>
+      <div class="row between"><h2>Quota spese del mese ${legBtn(`${spendAcc(y, mo).p}% dello stipendio fisso (${eur(B.base)}) + ${spendAcc(y, mo).p}% delle entrate extra ${mo === 1 ? "(a gennaio nessuna: quelle di dicembre si smistano entro il 31 dicembre)" : mo === 12 ? "di Novembre e Dicembre" : "di " + MESI[mo - 2]} (${eur(B.qExtra)}). Non tiene conto dei mesi precedenti.`)}</h2><span class="pill" style="background:${st.c}">${Math.round(pM)}% del mese</span></div>
       <div class="kv"><span>Quota spese mese ${MESI[mo - 1]}</span><b>${eur(B.mese)}</b><span>Spese ${MESI[mo - 1]}</span><b>${eur(B.spese)}</b><span>${B.mese - B.spese >= 0 ? "Restano" : "Sforamento del mese"}</span><b class="${sgn(B.mese - B.spese)}">${eur(B.mese - B.spese)}</b></div>
       ${barCol(pM, st.c, tick, 14)}
       `;
@@ -462,20 +462,29 @@ function genTable(cols, opt) {
   return h;
 }
 
+/* Avviso di fine anno: extra di dicembre ancora da smistare entro il 31, con quanto va su ogni conto. Fuori da dicembre non compare. */
+function extraDicHTML(y) {
+  const X = extraDicembre(y); if (!X.tot) return "";
+  if (!X.manca) return `<div class="row between small"><span class="pos">✓ Extra di dicembre smistati (${eur(X.tot)})</span><button class="ghost" data-act="extradicno" data-y="${y}">Annulla</button></div>`;
+  const L = contiDelMese(y, 12), tpPct = (L.find(a => a.tasse) || { p: 30 }).p;
+  return `<div class="banner warn"><div><b>Da smistare entro il 31 dicembre: <span class="num">${eur(X.manca)}</span></b><div class="small">Extra di dicembre${X.mt && X.mn ? ` (tassati ${eur(X.mt)}, non tassati ${eur(X.mn)})` : X.mt ? " tassati" : " non tassati"}${X.manca < X.tot ? ", arrivati dopo gli ultimi bonifici" : ""}: così il ${y + 1} riparte da 0.</div></div>
+    <div class="kv small">${L.map(a => [a.n, r2(X.mt * a.p / 100 + X.mn * pctNonTassate(a, tpPct) / 100)]).filter(x => x[1] > 0).map(x => `<span>${esc(x[0])}</span><b>${eur(x[1])}</b>`).join("")}</div>
+    <button data-act="extradic" data-y="${y}">Ho fatto i bonifici</button></div>`;
+}
 function smistHTML(y, mo) {
-  const A = monthAgg(y, mo); const prev = mo > 1 ? monthAgg(y, mo - 1) : monthAgg(y - 1, 12);
+  const A = monthAgg(y, mo); const prev = mo > 1 ? monthAgg(y, mo - 1) : { entExtra: 0, entExtraTax: 0 }; const gen = mo === 1;
   const L = contiDelMese(y, mo); const tpPct = (L.find(a => a.tasse) || { p: 30 }).p; const pers = smistPersonalizzato(y, mo);
   const sumP = r2(L.reduce((s, a) => s + (+a.p || 0), 0));
   const exT = prev.entExtraTax, exNT = prev.entExtra - prev.entExtraTax;
   const rows = L.map(a => {
     const st = A.stip > 0 ? A.stip * a.p / 100 + (+a.fix || 0) : 0; const t = exT * a.p / 100; const nt = exNT * pctNonTassate(a, tpPct) / 100;
-    return `<tr><td>${esc(a.n)}</td><td class="n">${a.p}%${a.fix ? ` ${a.fix > 0 ? "+" : ""}${eur0(a.fix)}` : ""}${pctNonTassate(a, tpPct) !== +a.p ? `<br><span class="tiny muted">${pctNonTassate(a, tpPct)}% non tassate</span>` : ""}</td><td class="n">${eur(st)}</td><td class="n">${eur(t)}</td><td class="n">${eur(nt)}</td><td class="n"><b>${eur(st + t + nt)}</b></td></tr>`;
+    return `<tr><td>${esc(a.n)}</td><td class="n">${a.p}%${a.fix ? ` ${a.fix > 0 ? "+" : ""}${eur0(a.fix)}` : ""}${pctNonTassate(a, tpPct) !== +a.p ? `<br><span class="tiny muted">${pctNonTassate(a, tpPct)}% non tassate</span>` : ""}</td><td class="n">${eur(st)}</td>${gen ? "" : `<td class="n">${eur(t)}</td><td class="n">${eur(nt)}</td>`}<td class="n"><b>${eur(st + t + nt)}</b></td></tr>`;
   }).join("");
-  return `<section class="card"><h2>Dove bonificare i soldi ${legBtn(`Lo stipendio fisso (lordo) si divide subito. Le altre entrate del mese si sommano e si dividono il mese dopo. Sulle entrate non tassate non si accantonano imposte: la quota del conto imposte si divide sugli altri conti come hai scelto in Altro, Smistamento.`)}</h2>
+  return `<section class="card"><h2>Dove bonificare i soldi ${legBtn(`Lo stipendio fisso (lordo) si divide subito. Le altre entrate del mese si sommano e si dividono il mese dopo; solo quelle di dicembre si dividono entro il 31 dicembre, così il nuovo anno riparte da 0. Sulle entrate non tassate non si accantonano imposte: la quota del conto imposte si divide sugli altri conti come hai scelto in Altro, Smistamento.`)}</h2>
     ${sumP !== 100 ? `<div class="banner warn">Le percentuali sommano ${sumP}% invece di 100%. Correggile${pers ? " con \"Modifica le percentuali di questo mese\"" : " in Altro, Smistamento"}.</div>` : ""}
     <div class="row between small">${pers ? `<span class="badge warn">percentuali personalizzate per questo mese</span>` : `<span class="muted">Percentuali standard dello smistamento</span>`}<button class="ghost" data-act="smistmese" data-y="${y}" data-mo="${mo}">Modifica le percentuali di questo mese</button></div>
-    <div class="tblwrap"><table><thead><tr><th>Conto</th><th class="n">Regola</th><th class="n">Stipendio fisso<br>${eur(A.stip)}</th><th class="n">Extra tassati di ${MESI3[(mo + 10) % 12]}<br>${eur(exT)}</th><th class="n">Extra non tassati di ${MESI3[(mo + 10) % 12]}<br>${eur(exNT)}</th><th class="n">Totale</th></tr></thead><tbody>${rows}</tbody></table></div>
-    ${A.entExtra ? `<div class="banner">Entrate extra di ${MESI[mo - 1]} da dividere a ${MESI[mo % 12]}: <b class="num">${eur(A.entExtra)}</b> (tassate ${eur(A.entExtraTax)}, non tassate ${eur(A.entExtra - A.entExtraTax)})</div>` : ""}
+    <div class="tblwrap"><table><thead><tr><th>Conto</th><th class="n">Regola</th><th class="n">Stipendio fisso<br>${eur(A.stip)}</th>${gen ? "" : `<th class="n">Extra tassati di ${MESI3[mo - 2]}<br>${eur(exT)}</th><th class="n">Extra non tassati di ${MESI3[mo - 2]}<br>${eur(exNT)}</th>`}<th class="n">Totale</th></tr></thead><tbody>${rows}</tbody></table></div>
+    ${mo === 12 ? extraDicHTML(y) : A.entExtra ? `<div class="banner">Entrate extra di ${MESI[mo - 1]} da dividere a ${MESI[mo % 12]}: <b class="num">${eur(A.entExtra)}</b> (tassate ${eur(A.entExtraTax)}, non tassate ${eur(A.entExtra - A.entExtraTax)})</div>` : ""}
   </section>`;
 }
 
@@ -720,7 +729,8 @@ function subSmist() {
   const sum = r2(S.acc.reduce((s, a) => s + (+pv(a).p || 0), 0));
   const vers = versioniSmist(); const pers = Object.keys(S.imp).filter(k => /^smist_mese_\d{4}-\d{2}$/.test(k) && S.imp[k]).map(k => k.slice(11)).sort();
   const dis = passato ? "disabled" : "";
-  return `<section class="card"><h2>Smistamento ${UI.y}: percentuali standard</h2>
+  const oggi = new Date(), dic = oggi.getMonth() === 11 && UI.y === oggi.getFullYear() && extraDicembre(UI.y).manca ? extraDicHTML(UI.y) : "";
+  return dic + `<section class="card"><h2>Smistamento ${UI.y}: percentuali standard</h2>
     <div class="small muted">Percentuale di ogni entrata da bonificare su ciascun conto, ogni mese. La correzione fissa vale solo sullo stipendio. Il conto spese decide quanto puoi spendere, il conto imposte quanto accantoni.</div>
     <div class="banner ${passato ? "warn" : ""} small">${passato ? `Il ${UI.y} è passato: le percentuali standard non si cambiano più. Per correggere un mese usa la schermata Mese, riquadro "Dove bonificare i soldi".` : `Se cambi le percentuali valgono da <b>${nomeYm(eff)}</b>: i mesi precedenti restano come erano. Per cambiare un solo mese usa la schermata Mese, riquadro "Dove bonificare i soldi".`}</div>
     <div class="tblwrap"><table><thead><tr><th>Conto</th><th class="n">%</th><th class="n">Correzione €</th><th>Spese</th><th>Imposte</th><th>Invest.</th><th>Risparmi</th><th></th></tr></thead><tbody>
@@ -914,7 +924,7 @@ function subRic() {
 function subTax() {
   const y = UI.y; const F = taxFund(y); const tp = taxP();
   return `<section class="card"><h2>Imposte e contributi ${y}</h2>
-    <div class="small muted">Lo stipendio fisso è lordo: ogni mese accantoni il ${Math.round(tp * 100)}% sul conto imposte (${esc((taxAcc() || { n: "conto imposte" }).n)}), sullo stipendio fisso e sulle entrate extra tassate del mese prima (non sulle entrate non tassate: quali sono lo scegli in Altro, Categorie). I versamenti sono le spese con categoria "Imposte e contributi versati".</div>
+    <div class="small muted">Lo stipendio fisso è lordo: ogni mese accantoni il ${Math.round(tp * 100)}% sul conto imposte (${esc((taxAcc() || { n: "conto imposte" }).n)}), sullo stipendio fisso e sulle entrate extra tassate del mese prima (a dicembre anche su quelle di dicembre) (non sulle entrate non tassate: quali sono lo scegli in Altro, Categorie). I versamenti sono le spese con categoria "Imposte e contributi versati".</div>
     <label for="taxIni">Soldi già accantonati per imposte e contributi a inizio anno<input id="taxIni" inputmode="decimal" value="${impNum("imposte_accantonate_inizio_" + y) ?? ""}" placeholder="0" data-k="taxIni"></label>
     <div class="tiles"><div class="tile"><span>Accantonato nell'anno</span><b>${eur0(F.acc)}</b></div><div class="tile"><span>Versato nell'anno</span><b>${eur0(F.vers)}</b></div><div class="tile"><span>Fondo imposte oggi</span><b class="${F.saldo < 0 ? "neg" : ""}">${eur0(F.saldo)}</b></div></div>
     <div class="tblwrap"><table><thead><tr><th>Mese</th><th class="n">Accantonato</th><th class="n">Versato</th><th class="n">Fondo</th></tr></thead><tbody>
@@ -1139,6 +1149,10 @@ document.getElementById("view").addEventListener("click", e => {
     confirmBox(`Elimino ${L.length === 1 ? "il movimento inserito" : "i " + L.length + " movimenti inseriti"} in automatico dallo smistamento (${eur(L.reduce((s, m) => s + m.a, 0))})? Gli investimenti inseriti da te restano.`, "Elimina", () => { S.movs = S.movs.filter(m => m.o !== "investimento"); persist(); render(); toast("Movimenti automatici eliminati"); });
   }
   else if (a === "creaanno") creaAnno();
+  else if (a === "extradic" || a === "extradicno") {
+    const y = +b.dataset.y, X = extraDicembre(y); S.imp["smist_extra_" + y] = a === "extradic" ? X.tax + ":" + X.nt : "";
+    persist(); const sy = window.scrollY; render(); window.scrollTo(0, sy); toast(a === "extradic" ? "Extra di dicembre segnati come smistati" : "Annullato");
+  }
   else if (a === "notetipo") { UI.noteTipo = b.dataset.v; const tx = document.getElementById("noteNew").value; render(); document.getElementById("noteNew").value = tx; }
   else if (a === "noteadd") {
     const tx = document.getElementById("noteNew").value.trim(); if (!tx) { document.getElementById("noteErr").textContent = "Scrivi il testo della nota."; return; }
