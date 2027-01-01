@@ -140,6 +140,12 @@ function contrib(m) {
   if (rest > 0) out.push([cat("offerto") ? "offerto" : cat("regali") ? "regali" : c, rest]);
   return out;
 }
+/* Spesa meno i rimborsi già ricevuti (quote segnate "Ha pagato"): è la cifra mostrata negli elenchi, uguale a quella che conta nelle spese */
+function alNetto(m) {
+  if (m.c === "cred" && m.ok && !m.sh) return 0;
+  if (!m.sh || m.sh.tipo !== "cred" || grpOf(m.c) === "ent") return m.a;
+  return r2(m.a - persone(m).filter(p => p.ok).reduce((s, p) => s + p.a, 0));
+}
 /* Chi deve restituire una parte della spesa divisa: elenco di { n: nome, a: importo, ok: ha pagato }.
    Con più persone l'elenco sta in m.sh.pp; con una sola bastano m.sh.chi e m.sh.ok. */
 function persone(m) {

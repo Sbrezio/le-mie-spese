@@ -27,7 +27,7 @@ Due cose da tenere al sicuro (es. nel gestore di password), e da **non** dare a 
 Toccando la categoria si apre l'elenco con la barra **Cerca** in alto.
 Sotto "Altre opzioni": nota, spesa straordinaria, spesa divisa con altri.
 
-**Spesa divisa**: scrivi l'importo totale, aggiungi le persone e quanto ti deve ognuna. "Dividi in parti uguali" fa i conti (te compreso), poi puoi correggere ogni importo. Quando uno ti paga, spunta **"Ha pagato"** (nella spesa o in Altro → Crediti): la sua quota esce dalle tue spese. Finché non paga, conta in "Crediti verso altri".
+**Spesa divisa**: scrivi l'importo totale, aggiungi le persone e quanto ti deve ognuna. "Dividi in parti uguali" fa i conti (te compreso), poi puoi correggere ogni importo. Quando uno ti paga, spunta **"Ha pagato"** (nella spesa o in Altro → Crediti): la sua quota esce dalle tue spese. Negli elenchi vedi in grande la spesa meno i rimborsi ricevuti e in piccolo il totale pagato. Finché non paga, conta in "Crediti verso altri".
 
 **Dalla scorciatoia "Nuova spesa"**: tieni premuta l'icona € dell'app, trascina "Nuova spesa" sulla schermata. Apre subito il modulo.
 **Funziona anche senza rete**: la spesa resta sul telefono e parte da sola quando torna la connessione.

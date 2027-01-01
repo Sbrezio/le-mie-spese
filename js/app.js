@@ -267,9 +267,11 @@ function viewIns() {
   ${ncTot ? `<section class="banner warn"><div><b>${ncTot} movimenti senza categoria.</b> Contano nelle spese ma non nelle analisi per categoria. Se sono spese da non contare (es. vacanza con amici da saldare insieme) assegna la categoria "Non conteggiato".</div><div><button data-act="gonc">Classificali</button></div></section>` : ""}
   ${kmDue() ? `<section class="banner"><b>Sono passati più di 3 mesi dall'ultima lettura dei km dell'auto.</b><div class="row"><input id="kmq" inputmode="numeric" placeholder="km del contachilometri" style="flex:1"><button class="pri" data-act="kmsave">Salva km</button></div></section>` : ""}
   <section class="card"><div class="row between"><h2>Ultimi movimenti</h2><button class="ghost" data-act="gomov">Vedi tutti</button></div>
-    <div class="list">${recent.map(itemHTML).join("")}</div></section>`;
+    <div class="list">${recent.map(m => itemHTML(m)).join("")}</div></section>`;
 }
-function itemHTML(m) {
+/* importo: la parte da mostrare in grande (di solito la spesa meno i rimborsi); se è diversa dal totale pagato, il totale compare in piccolo */
+function itemHTML(m, importo) {
+  const val = importo == null ? alNetto(m) : importo; const diverso = Math.abs(val - m.a) > 0.004;
   const g = grpOf(m.c); const ent = g === "ent";
   const badges = [];
   if (!m.c) badges.push(`<span class="badge warn">senza categoria</span>`);
@@ -284,7 +286,7 @@ function itemHTML(m) {
   else if (m.l) badges.push(`<span class="badge">${String(m.l).replace(".", ",")} L</span>`);
   return `<div class="item" data-act="edit" data-id="${m.id}" role="button" tabindex="0">
     <div class="t"><span class="emo" aria-hidden="true">${catEmo(m.c)}</span> ${esc(m.t || "(senza descrizione)")}</div>
-    <div class="a ${ent ? "pos" : ""} ${m.c === "noconta" ? "muted" : ""}">${ent ? "+" : "-"}${eur(m.a)}</div>
+    <div class="a ${ent ? "pos" : ""} ${m.c === "noconta" ? "muted" : ""}">${ent ? "+" : val > 0.004 ? "-" : ""}${eur(val)}${diverso ? `<span class="ditot">totale ${eur(m.a)}</span>` : ""}</div>
     <div class="m">${esc(catName(m.c))} · ${fmtShort(m.d)} ${badges.join("")}</div>
   </div>`;
 }
@@ -299,7 +301,7 @@ function viewMov() {
   if (f.c && f.c !== "__dv") L = L.filter(m => (m.c || "__nc") === f.c);
   if (f.q) { const q = norm(f.q); L = L.filter(m => norm(m.t + " " + (m.n || "")).includes(q)); }
   const cnt = L.filter(m => m.c !== "noconta");
-  const sp = cnt.filter(m => grpOf(m.c) !== "ent").reduce((s, m) => s + m.a, 0), en = cnt.filter(m => grpOf(m.c) === "ent").reduce((s, m) => s + m.a, 0);
+  const sp = cnt.filter(m => grpOf(m.c) !== "ent").reduce((s, m) => s + alNetto(m), 0), en = cnt.filter(m => grpOf(m.c) === "ent").reduce((s, m) => s + m.a, 0);
   L = L.slice().reverse();
   let h = "", last = "";
   for (const m of L) { if (m.d !== last) { h += `<div class="dayh">${fmtDay(m.d)}</div>`; last = m.d; } h += itemHTML(m); }
@@ -362,7 +364,7 @@ function viewMese() {
     <button class="ghost" data-act="goobj" style="align-self:flex-start">Modifica obiettivi</button>
   </section>
   <section class="card"><h2>Tabella del mese</h2>${genTable([A], { obj: true, y, mo })}</section>
-  ${straordL.length ? `<section class="card"><h2>Spese straordinarie</h2><div class="list">${straordL.map(itemHTML).join("")}</div></section>` : ""}
+  ${straordL.length ? `<section class="card"><h2>Spese straordinarie</h2><div class="list">${straordL.map(m => itemHTML(m)).join("")}</div></section>` : ""}
   ${pagellaHTML(y, mo)}
   ${smistHTML(y, mo)}`;
 }
@@ -660,7 +662,7 @@ function openCatDetail(c, y, mo, onlyS) {
     <div class="tiles"><div class="tile"><span>Totale</span><b>${eur(tot)}</b></div><div class="tile"><span>Movimenti</span><b>${L.length}</b></div><div class="tile"><span>Media per spesa</span><b>${eur(L.length ? tot / L.length : 0)}</b></div>${o ? `<div class="tile"><span>Obiettivo</span><b>${eur0(o)}</b></div>` : ""}</div>
     ${o ? barHTML(tot / o * 100) : ""}
     ${topD.length > 1 ? `<div class="card"><b class="small">Le voci che pesano di più</b><div class="kv small">${topD.map(d => `<span>${esc(d.t)} (${d.n})</span><b>${eur(d.a)}</b>`).join("")}</div></div>` : ""}
-    <div class="card"><div class="list">${L.slice().reverse().map(x => itemHTML(x.m).replace(`>-${eur(x.m.a)}<`, `>-${eur(x.a)}<`)).join("") || `<div class="muted small">Nessuna spesa.</div>`}</div></div>`,
+    <div class="card"><div class="list">${L.slice().reverse().map(x => itemHTML(x.m, x.a)).join("") || `<div class="muted small">Nessuna spesa.</div>`}</div></div>`,
     sh => sh.addEventListener("click", e => { const it = e.target.closest(".item[data-act=edit]"); if (it) { closeModal(); openEdit(it.dataset.id); } }));
 }
 

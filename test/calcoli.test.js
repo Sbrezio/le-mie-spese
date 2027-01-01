@@ -322,6 +322,15 @@ A('S.patRows.find(v => v.id === "a").fin = 80; collegaPatrimonio();'); pp = nett
 pat([R(2026, "a", "Conto", "liq", 10, null), R(2027, "a7", "Conto", "liq", 10, null)]); ok(A("collegaPatrimonio()") === false, "fine anno non compilata: l'anno dopo resta com'è");
 pat([R(2026, "a", "Conto", "liq", 10, 50), R(2026, "e", "Conto tasse", "dest", 0, null)]); ok(A("collegaPatrimonio()") === false, "anno dopo non ancora creato: non si crea da solo");
 
+/* ---------- Spesa meno i rimborsi ---------- */
+A(`S = JSON.parse(JSON.stringify(__stato)); invalidate(); S.movs = [];`);
+const DIV = (ok1, ok2) => ({ id: "n1", d: "2026-03-10", t: "cena", c: "risto", a: 100, sh: { mia: 40, tipo: "cred", ok: ok1 && ok2, pp: [{ n: "A", a: 25, ok: ok1 }, { n: "B", a: 35, ok: ok2 }] } });
+const netto = m => { A(`S.movs = [rigaInMov(movInRiga(${JSON.stringify(m)}))]; invalidate();`); return JSON.parse(A("JSON.stringify([alNetto(S.movs[0]), contrib(S.movs[0]).reduce((s, x) => s + x[1], 0)])")); };
+for (const [m, atteso, nome] of [[DIV(false, false), 100, "nessuno ha pagato"], [DIV(true, false), 75, "ha pagato uno"], [DIV(true, true), 40, "hanno pagato tutti"],
+  [{ id: "n2", d: "2026-03-10", t: "x", c: "risto", a: 30, sh: { mia: 10, tipo: "reg", chi: "", ok: false } }, 30, "offerta da me"], [{ id: "n3", d: "2026-03-10", t: "x", c: "risto", a: 12 }, 12, "non divisa"], [{ id: "n4", d: "2026-03-10", t: "x", c: "cred", a: 50, chi: "L", ok: true }, 0, "prestito restituito"]]) {
+  const [n, c] = netto(m); ok(vicino(n, atteso) && vicino(n, c), "spesa al netto, " + nome + ": " + n + " (attesa " + atteso + ", contata nelle spese " + c + ")");
+}
+
 /* ---------- Coda delle modifiche ---------- */
 console.log("8. Coda delle modifiche (unione)");
 const unisci = (b, m, f) => JSON.parse(A(`JSON.stringify(unisciElenco(${JSON.stringify(b)}, ${JSON.stringify(m)}, ${JSON.stringify(f)}, r => r.id))`));
