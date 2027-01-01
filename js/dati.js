@@ -5,7 +5,7 @@
      che parte subito, oppure appena torna la connessione. */
 "use strict";
 
-const VERSIONE_APP = "24"; // uguale al numero di VERSIONE in sw.js
+const VERSIONE_APP = "25"; // uguale al numero di VERSIONE in sw.js
 const K_CFG = "spese-collegamento", K_DATI = "spese-dati", K_CODA = "spese-coda";
 
 let SNAP = null;      // ultima copia nota del foglio (più le modifiche già in coda), per trovare le differenze
@@ -139,7 +139,7 @@ function caricaCache() {
 function applicaDalFoglio(j) {
   S = daFoglio(j); sortMovs(); invalidate();
   SNAP = istantanea(); salvaLocale();
-  if (aggiornaStruttura()) persist(); // le modifiche partono verso il foglio come tutte le altre
+  if (aggiornaStruttura() | collegaPatrimonio()) persist(); // le modifiche partono verso il foglio come tutte le altre
 }
 
 /* Aggiornamenti una tantum dei dati quando cambia l'app (restituisce true se ha cambiato qualcosa) */
@@ -180,6 +180,7 @@ function persist() {
   invalidate();
   if (!S || !SNAP) return;
   GEN++;
+  collegaPatrimonio(); // l'inizio di un anno segue la fine di quello prima
   // Obiettivi modificati nelle schermate: si salvano come obiettivi dell'anno che si sta guardando
   if (S.objAnno && serObj(S.obj) !== serObj(objFor(S.objAnno))) S.imp["obiettivi_" + S.objAnno] = serObj(S.obj);
   const ora = istantanea();

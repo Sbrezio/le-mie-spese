@@ -79,7 +79,7 @@ Il pulsante **?** accanto ai titoli spiega cosa significano i numeri.
 1. Apri **Altro**: in cima c'è **"Anno da analizzare"** con il pulsante **"+ Crea il 2027"**.
 2. Toccalo e conferma. L'app:
    - copia dal 2026 le percentuali di smistamento e gli obiettivi (poi li puoi cambiare solo per il 2027);
-   - crea le voci del patrimonio partendo dai valori di fine 2026;
+   - crea le voci del patrimonio: l'inizio 2027 è sempre uguale alla fine 2026, e se correggi un saldo di fine 2026 il 2027 si aggiorna da solo;
    - mette a 0 il bilancio di partenza e le imposte accantonate;
    - porta il saldo previsto della prepagata di fine 2026 come saldo di inizio 2027.
 3. In **Altro → Patrimonio** (anno 2026) compila la colonna **"Fine anno"** con i saldi veri al 31 dicembre. I **"Soldi già destinati ad altro"** (es. conto tasse, beneficenza) sono solo un promemoria: non contano né nelle attività né nelle passività. In fondo alla tabella puoi **aggiungere voci** (anche più di una, una per riga); per rinominarne una tocca il nome, per eliminarla la **✕**.

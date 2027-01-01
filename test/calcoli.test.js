@@ -307,6 +307,21 @@ const conDest = patDi();
 ok(conDest.dest === 4100 && senzaDest.dest === 0, "soldi già destinati: il totale si vede a parte");
 ok(["att", "pas", "net", "liq", "stima", "attuale", "pr", "hasFin"].every(k => conDest[k] === senzaDest[k]), "soldi già destinati: non cambiano attività, passività, patrimonio netto, liquidità e stima");
 
+/* ---------- Patrimonio: inizio anno = fine dell'anno prima ---------- */
+const pat = righe => A(`S = JSON.parse(JSON.stringify(__stato)); S.patRows = ${JSON.stringify(righe)}; invalidate();`);
+const R = (anno, id, n, t, ini, fin) => ({ anno, id, n, t, ini, fin });
+const nette = () => JSON.parse(A('JSON.stringify([patTot("fin", patFor(2026).voci), patTot("ini", patFor(2027).voci)])'));
+const voce = (y, n) => JSON.parse(A(`JSON.stringify(patFor(${y}).voci.filter(v => v.n === "${n}"))`));
+pat([R(2026, "a", "Conto", "liq", 10, 50), R(2026, "b", "Broker", "liq", 0, 30), R(2026, "c", "Auto", "cap", 3000, 2500), R(2026, "d", "Tasse", "pb", 100, 40), R(2026, "e", "Conto tasse", "dest", 0, 7),
+  R(2027, "a7", "conto ", "liq", 10, 99), R(2027, "c7", "Auto", "cap", 3000, null), R(2027, "d7", "Tasse", "pb", 100, null), R(2027, "x7", "Azioni", "liq", 20, null)]);
+ok(A("collegaPatrimonio()") === true && A("collegaPatrimonio()") === false, "collegamento: la seconda volta non cambia nulla");
+let pp = nette(); ok(pp[0].net === 2540 && ["liq", "ill", "cap", "pb", "pl", "pc", "net", "dest"].every(k => pp[0][k] === pp[1][k]), "inizio 2027 = fine 2026 in ogni gruppo (" + pp[0].net + " / " + pp[1].net + ")");
+ok(voce(2027, "Broker")[0].ini === 30 && voce(2027, "Conto tasse")[0].ini === 7, "voci aggiunte solo nel 2026: compaiono nel 2027");
+ok(voce(2027, "conto ")[0].fin === 99 && voce(2027, "Azioni")[0].ini === 0, "i saldi di fine 2027 non si toccano; una voce che nel 2026 non c'era parte da 0");
+A('S.patRows.find(v => v.id === "a").fin = 80; collegaPatrimonio();'); pp = nette(); ok(pp[1].net === 2570 && pp[0].net === pp[1].net, "cambio la fine 2026: l'inizio 2027 la segue");
+pat([R(2026, "a", "Conto", "liq", 10, null), R(2027, "a7", "Conto", "liq", 10, null)]); ok(A("collegaPatrimonio()") === false, "fine anno non compilata: l'anno dopo resta com'è");
+pat([R(2026, "a", "Conto", "liq", 10, 50), R(2026, "e", "Conto tasse", "dest", 0, null)]); ok(A("collegaPatrimonio()") === false, "anno dopo non ancora creato: non si crea da solo");
+
 /* ---------- Coda delle modifiche ---------- */
 console.log("8. Coda delle modifiche (unione)");
 const unisci = (b, m, f) => JSON.parse(A(`JSON.stringify(unisciElenco(${JSON.stringify(b)}, ${JSON.stringify(m)}, ${JSON.stringify(f)}, r => r.id))`));

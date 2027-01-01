@@ -426,6 +426,27 @@ function patTot(fld, voci) {
   t.att = t.liq + t.ill + t.cap; t.pas = t.pb + t.pl + t.pc; t.net = t.att - t.pas; return t;
 }
 /* Patrimonio: stima di oggi (o valore vero se è compilata la colonna di fine anno) e indici */
+/* ===== Inizio anno = fine dell'anno prima =====
+   Appena la fine di un anno è compilata, l'inizio dell'anno dopo ne deriva sempre: stessa voce = stesso nome e tipo.
+   I "già destinati" si guardano a parte, perché non contano nel patrimonio. */
+const finPieno = v => v.fin != null && v.fin !== "";
+function patChiuso(y, dest) { return S.patRows.some(v => +v.anno === y && (v.t === "dest") === !!dest && finPieno(v)); }
+function patDeriva(v) { return patChiuso(+v.anno - 1, v.t === "dest"); }
+const patStessa = (a, b) => a.t === b.t && a.n.trim().toLowerCase() === b.n.trim().toLowerCase();
+function collegaPatrimonio() {
+  let cambiato = false;
+  for (const y of [...new Set(S.patRows.map(v => +v.anno))].sort()) for (const dest of [false, true]) {
+    if (!patChiuso(y, dest) || !S.patRows.some(v => +v.anno === y + 1)) continue;
+    const dopo = S.patRows.filter(v => +v.anno === y + 1 && (v.t === "dest") === dest); const prese = new Set();
+    for (const p of S.patRows.filter(v => +v.anno === y && (v.t === "dest") === dest)) {
+      const val = finPieno(p) ? +p.fin : 0; const d = dopo.find(v => !prese.has(v) && patStessa(v, p));
+      if (d) { prese.add(d); if (+d.ini !== val) { d.ini = val; cambiato = true; } }
+      else if (val) { S.patRows.push({ anno: y + 1, id: p.id + "-" + (y + 1), n: p.n, t: p.t, ini: val, fin: null }); cambiato = true; }
+    }
+    for (const d of dopo) if (!prese.has(d) && +d.ini) { d.ini = 0; cambiato = true; } // voce che a fine anno prima non c'era
+  }
+  return cambiato;
+}
 function patStima(y) {
   const P = patFor(y); const I = patTot("ini", P.voci); const hasFin = P.voci.some(v => v.t !== "dest" && v.fin != null && v.fin !== ""); const F = patTot("fin", P.voci);
   const Y = yearAgg(y); const tp = taxP();
