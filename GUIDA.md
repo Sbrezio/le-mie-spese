@@ -69,7 +69,7 @@ Il pulsante **?** accanto ai titoli spiega cosa significano i numeri.
 - **Entrate non tassate** (Altro → Smistamento): come dividere sugli altri conti la quota che non va accantonata per le imposte.
 - **Quali entrate sono tassate** (Altro → Categorie, spunta "tassata" accanto alle entrate).
 - **Obiettivi di spesa** (Altro → Obiettivi): scrivi quello **annuale** di ogni categoria, il mensile si calcola da solo; accanto vedi la spesa dell'anno prima. Oppure "Proponi dalla media" (media mensile + 10%).
-- **Crediti** (Altro → Crediti e debiti): "Segna come saldato" quando ti restituiscono i soldi. La parte restituita non conta più come spesa.
+- **Crediti** (Altro → Crediti e debiti): "Segna come saldato" quando ti restituiscono i soldi. La parte restituita non conta più come spesa. In alto scegli un anno o "Tutti gli anni", con il riepilogo anno per anno.
 - **Lordo o netto** (Altro → Impostazioni e dati): vale per la tabella della schermata Mese. Nella schermata Anno si vedono sempre entrambe.
 - **Investimenti e risparmi** (Altro → Smistamento, spunte "Invest." e "Risparmi" accanto ai conti): la **quota investimenti** è quanto lo smistamento manda ai conti "Invest.". È dedicata al **mercato finanziario**: una parte è già nei PAC, il resto è la **liquidità da investire**, che non conta come spesa. Gli **altri investimenti** (Airbnb, cripto...) si aggiungono alla quota e riducono i risparmi. La **quota risparmi** è il profitto meno gli investimenti, e contiene anche l'**oro**.
 

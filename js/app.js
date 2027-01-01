@@ -1004,17 +1004,26 @@ function subPat() {
     </section>`;
 }
 function subCred() {
-  const L = allCred(); const open = L.filter(c => !c.ok);
+  // Anno della data del credito; "" = tutti gli anni. Si parte da tutti, così i crediti vecchi ancora aperti non si dimenticano
+  const T = allCred(), annoDi = c => String(c.d || "").slice(0, 4), sel = UI.credY || "";
+  const anni = [...new Set(T.map(annoDi).filter(Boolean).concat(String(new Date().getFullYear()), sel || []))].sort().reverse();
+  const L = sel ? T.filter(c => annoDi(c) === sel) : T; const open = L.filter(c => !c.ok);
+  const aperti = (y, tipo) => T.filter(c => !c.ok && c.tipo === tipo && (!y || annoDi(c) === y)).reduce((s, c) => s + c.a, 0);
+  const altri = sel ? T.filter(c => !c.ok && annoDi(c) !== sel).length : 0;
+  const righe = anni.map(y => [y, aperti(y, "credito"), aperti(y, "debito")]).filter(r => r[1] || r[2]);
   const per = {}; open.forEach(c => { const k = c.chi + "|" + c.tipo; per[k] = (per[k] || 0) + c.a; });
   const totC = open.filter(c => c.tipo === "credito").reduce((s, c) => s + c.a, 0), totD = open.filter(c => c.tipo === "debito").reduce((s, c) => s + c.a, 0);
   const li = c => `<div class="item" style="cursor:default"><div class="t">${esc(c.chi)} <span class="tiny muted">· ${esc(c.mot)}</span></div><div class="a ${c.tipo === "credito" ? "pos" : "neg"}">${eur(c.a)}</div><div class="m">${fmtShort(c.d)} · ${c.src === "mov" ? "da spesa divisa" : "inserito a mano"} <button class="ghost" data-act="credok" data-id="${c.id}">${c.ok ? "Riapri" : "Segna come saldato"}</button>${c.src === "man" ? `<button class="ghost danger" data-act="creddel" data-id="${c.id}">Elimina</button>` : ""}</div></div>`;
-  return `<div class="tiles"><div class="tile"><span>Mi devono</span><b class="pos">${eur(totC)}</b></div><div class="tile"><span>Devo io</span><b class="neg">${eur(totD)}</b></div></div>
+  return `<section class="card"><label for="credY">Anno<select id="credY" data-k="credY"><option value="">Tutti gli anni</option>${anni.map(y => `<option ${y === sel ? "selected" : ""}>${y}</option>`).join("")}</select></label>
+    ${altri ? `<div class="small muted">Negli altri anni ${altri === 1 ? "c'è ancora 1 voce aperta" : "ci sono ancora " + altri + " voci aperte"}.</div>` : ""}</section>
+  <div class="tiles"><div class="tile"><span>Mi devono ${sel || "(totale)"}</span><b class="pos">${eur(totC)}</b></div><div class="tile"><span>Devo io ${sel || "(totale)"}</span><b class="neg">${eur(totD)}</b></div></div>
+  ${!sel && righe.length > 1 ? `<section class="card"><h2>Anno per anno</h2><div class="tblwrap"><table><thead><tr><th>Anno</th><th class="n">Mi devono</th><th class="n">Devo io</th></tr></thead><tbody>${righe.map(r => `<tr class="click" data-act="credanno" data-v="${r[0]}"><td>${r[0]}</td><td class="n pos">${r[1] ? eur(r[1]) : ""}</td><td class="n neg">${r[2] ? eur(r[2]) : ""}</td></tr>`).join("")}<tr class="tot"><td>Totale</td><td class="n">${eur(totC)}</td><td class="n">${eur(totD)}</td></tr></tbody></table></div></section>` : ""}
   <section class="card"><h2>Per persona</h2>${Object.keys(per).length ? `<div class="tblwrap"><table><tbody>${Object.entries(per).map(([k, v]) => { const [chi, t] = k.split("|"); return `<tr><td>${esc(chi)}</td><td>${t === "credito" ? "mi deve" : "gli devo"}</td><td class="n ${t === "credito" ? "pos" : "neg"}">${eur(v)}</td></tr>`; }).join("")}</tbody></table></div>` : `<div class="muted small">Tutto saldato.</div>`}</section>
   <section class="card"><h2>Aperti</h2><div class="list">${open.map(li).join("") || `<div class="muted small">Nessuno.</div>`}</div></section>
   <section class="card"><h2>Aggiungi a mano</h2>
     <div class="seg"><button type="button" data-act="crt" data-v="credito" class="${(UI.crt || "credito") === "credito" ? "on" : ""}">Mi devono</button><button type="button" data-act="crt" data-v="debito" class="${UI.crt === "debito" ? "on" : ""}">Devo io</button></div>
     <div class="grid2"><label for="crChi">Persona<input id="crChi"></label><label for="crA">Importo<input id="crA" inputmode="decimal"></label></div>
-    <label for="crMot">Motivo<input id="crMot"></label><div id="crErr" class="small neg"></div>
+    <div class="grid2"><label for="crMot">Motivo<input id="crMot"></label><label for="crD">Data<input id="crD" type="date" value="${todayISO()}"></label></div><div id="crErr" class="small neg"></div>
     <button class="pri" data-act="credadd">Aggiungi</button></section>
   ${L.filter(c => c.ok).length ? `<section class="card"><h2>Saldati</h2><div class="list">${L.filter(c => c.ok).map(li).join("")}</div></section>` : ""}`;
 }
@@ -1209,10 +1218,11 @@ document.getElementById("view").addEventListener("click", e => {
   }
   else if (a === "crt") { UI.crt = b.dataset.v; render(); }
   else if (a === "credadd") {
-    const chi = document.getElementById("crChi").value.trim(), am = parseNum(document.getElementById("crA").value), mot = document.getElementById("crMot").value.trim();
+    const chi = document.getElementById("crChi").value.trim(), am = parseNum(document.getElementById("crA").value), mot = document.getElementById("crMot").value.trim(), d = document.getElementById("crD").value || todayISO();
     if (!chi || !(am > 0)) { document.getElementById("crErr").textContent = "Scrivi la persona e un importo maggiore di zero."; return; }
-    S.cred.push({ id: uid(), tipo: UI.crt || "credito", chi, a: r2(am), mot, d: todayISO(), ok: false }); persist(); toast("Aggiunto"); render();
+    S.cred.push({ id: uid(), tipo: UI.crt || "credito", chi, a: r2(am), mot, d, ok: false }); if (UI.credY) UI.credY = d.slice(0, 4); persist(); toast("Aggiunto"); render();
   }
+  else if (a === "credanno") { UI.credY = b.dataset.v; render(); window.scrollTo(0, 0); }
   else if (a === "credok") {
     const id = b.dataset.id;
     let avviso = "";
@@ -1258,6 +1268,7 @@ document.getElementById("view").addEventListener("change", e => {
     persist(); const sy = window.scrollY; render(); window.scrollTo(0, sy); return;
   }
   if (el.dataset.tax) { const set = new Set(tassate()); if (el.checked) set.add(el.dataset.tax); else set.delete(el.dataset.tax); S.imp.categorie_tassate = [...set].join(","); persist(); render(); toast("Imposte ricalcolate"); return; }
+  if (el.dataset.k === "credY") { UI.credY = el.value; render(); return; }
   if (el.dataset.k === "prepIni") { const v = parseNum(el.value); S.imp["prepagata_inizio_" + UI.y] = String(isNaN(v) ? 0 : r2(v)); persist(); render(); return; }
   if (el.dataset.flag) { const set = new Set(contiCon(el.dataset.flag)); if (el.checked) set.add(el.dataset.id); else set.delete(el.dataset.id); S.imp[el.dataset.flag] = [...set].join(","); persist(); render(); return; }
   if (el.dataset.k === "nomeAv") { S.imp.nome_conto_avanzi = el.value.trim(); persist(); render(); return; }
